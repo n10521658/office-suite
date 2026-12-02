@@ -1,13 +1,15 @@
 import { FileView, TFile, WorkspaceLeaf, Notice } from "obsidian";
-import { EditorState, Transaction, Selection } from "prosemirror-state";
+import { EditorState, Transaction, Selection, TextSelection } from "prosemirror-state";
 import { EditorView } from "prosemirror-view";
 import { history, undo, redo } from "prosemirror-history";
 import { keymap } from "prosemirror-keymap";
 import { baseKeymap, toggleMark } from "prosemirror-commands";
 import { splitListItem, sinkListItem, liftListItem } from "prosemirror-schema-list";
 import { inputRules, wrappingInputRule, textblockTypeInputRule } from "prosemirror-inputrules";
-import { docxSchema as schema, docxToProseMirrorDoc, proseMirrorDocToDocxBody } from "../../domain/docx";
+import { docxSchema as schema, docxToProseMirrorDoc, proseMirrorDocToDocxBody, parseDocxLink, formatDocxLink } from "../../domain/docx";
 import { DocxDocument } from "../../infrastructure/docx/docx-document";
+import { subpathFromState } from "../../domain/links/link-text";
+import { copyDeepLink } from "../common/copy-link";
 import { DocxToolbar, DocxToolbarDelegate } from "./docx-toolbar";
 import { DocxCommands } from "./docx-commands";
 import { DocxImageView } from "./docx-image-view";
@@ -180,6 +182,37 @@ export class DocxView extends FileView implements DocxToolbarDelegate {
         this.editorView.dispatch(this.editorView.state.tr);
       }
     }, 100);
+  }
+
+  /** Obsidian passes the `#...` part of a clicked link here, after the file has loaded. */
+  setEphemeralState(state: unknown): void {
+    super.setEphemeralState(state);
+    const subpath = subpathFromState(state);
+    if (subpath) this.openSubpath(subpath);
+  }
+
+  /** Select and scroll to a heading, paragraph or text. Never changes the document. */
+  private openSubpath(subpath: string): void {
+    const view = this.editorView;
+    if (!view) return;
+    const target = parseDocxLink(subpath, view.state.doc);
+    if (!target) {
+      new Notice(`Nothing matches "${subpath}" in ${this.file?.name ?? "this document"}.`);
+      return;
+    }
+    view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, target.from, target.to)));
+    // ProseMirror only draws the selection while the editor has focus.
+    if (this.app.workspace.getActiveViewOfType(DocxView) === this) view.focus();
+    const blockEl = view.nodeDOM(target.blockPos);
+    if (blockEl instanceof HTMLElement) blockEl.scrollIntoView({ block: "center" });
+  }
+
+  async onCopySelectionLink(): Promise<void> {
+    if (!this.file || !this.editorView) return;
+    const { doc, selection } = this.editorView.state;
+    const link = formatDocxLink(doc, selection.from, selection.to);
+    if (link) await copyDeepLink(this.app, this.file, link);
+    else new Notice("Place the cursor in some text to copy a link to it.");
   }
 
   private onWindowBlur = () => {

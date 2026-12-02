@@ -56,7 +56,7 @@ No external applications, no converting your files to Markdown, and no loss of f
 - **Native PDF (.pdf) Editor & Highlighter**: In-DOM PDF engine with Mozilla PDF.js precision text layer, Edge-style floating quick menu, multiplied vibrant highlights, smooth freehand ink drawing, text notes, and lossless `pdf-lib` saving.
 - **Adaptive Theme Support**: Seamlessly toggle between Obsidian Dark Paper mode and true White Paper mode for optimal reading and writing comfort.
 - **Instant Debounced Autosave**: Changes write straight to your vault files on disk without interrupting your writing flow.
-- **Bidirectional Deep Linking**: Deep link directly to specific slides (`[[deck.pptx#slide=3]]`) or PDF pages (`[[doc.pdf#page=2]]`).
+- **Deep Linking**: Link straight to cells, headings, paragraphs, slides and shapes from any note (see [Deep Links](#deep-links)).
 - **100% Local & Privacy-First**: Everything runs entirely on your local machine. No cloud telemetry, no remote servers, and no external dependencies.
 
 ---
@@ -216,6 +216,25 @@ You can test the latest beta releases using the [Obsidian BRAT](https://github.c
 4. **Editing & Presenting Slide Decks**: Edit slide text, add shapes, add speaker notes in the bottom drawer, or click **Slideshow** for full-screen presentation mode.
 5. **Annotating & Highlighting PDFs**: Select text to reveal the floating highlight menu, or use the top toolbar's Highlight, Ink Pen, or Text Note tools. Press `Ctrl+S` to save changes losslessly to the PDF.
 6. **Autosaving**: Edits to `.docx`, `.xlsx`, `.pptx`, and `.csv` files autosave automatically with a debounced background worker. PDFs can be saved at any time with `Ctrl+S` or the Save button.
+
+---
+
+## Deep Links
+
+Clicking one of these links opens the file at that place. Matching ignores case.
+
+| Link | Opens |
+| :--- | :--- |
+| `[[book.xlsx#Sheet1]]` | A sheet |
+| `[[book.xlsx#Sheet1#A1:B2,C3:D4]]` | A sheet with those cells selected. Single cells (`C3`), columns (`A:C`) and rows (`3:5`) also work |
+| `[[data.csv#A1:B2]]` | Cells without naming a sheet (also works for `.xlsx`) |
+| `[[report.docx#Heading]]`, `[[report.docx#Heading#Subheading]]` | A heading, or a paragraph with exactly that text |
+| `[[report.docx#text=some words]]` | The first place that text appears |
+| `[[report.docx#p=12]]` | The 12th non-empty paragraph, counting headings, list items and table cells |
+| `[[deck.pptx#slide=3]]`, `[[deck.pptx#Slide title]]` | A slide |
+| `[[deck.pptx#slide=3#Title 1]]` | A shape on a slide, by its name in PowerPoint's Selection Pane |
+
+To create a link, run **Spreadsheet: Copy deep link to selected cells**, **Word: Copy deep link to selection** or **Powerpoint: Copy deep link to current slide** from the command palette. In links, write `|` in a sheet name as `%7C`.
 
 ---
 

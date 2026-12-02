@@ -27,6 +27,8 @@ export class SpreadsheetGrid {
 
   public activeCell: CellCoord = { row: 0, col: 0 };
   public selectionRange: CellRange = { startRow: 0, startCol: 0, endRow: 0, endCol: 0 };
+  /** Further ranges selected by a link such as "A1:B2,C3:D4". Cleared by any other selection. */
+  private extraRanges: CellRange[] = [];
   public isSelecting = false;
   public isEditing = false;
 
@@ -166,6 +168,7 @@ export class SpreadsheetGrid {
     col = Math.max(0, Math.min(sheet.colCount - 1, col));
 
     this.activeCell = { row, col };
+    this.extraRanges = [];
     if (!extend) {
       this.selectionRange = { startRow: row, startCol: col, endRow: row, endCol: col };
     } else {
@@ -176,13 +179,42 @@ export class SpreadsheetGrid {
     this.updateSelectionHighlights();
   }
 
+  /** Every selected range with its corners in order. */
+  getSelectedRanges(): CellRange[] {
+    return [this.selectionRange, ...this.extraRanges].map((r) => ({
+      startRow: Math.min(r.startRow, r.endRow),
+      startCol: Math.min(r.startCol, r.endCol),
+      endRow: Math.max(r.startRow, r.endRow),
+      endCol: Math.max(r.startCol, r.endCol),
+    }));
+  }
+
+  /** Select one or more ranges and scroll the first cell into view. */
+  selectRanges(ranges: CellRange[]): void {
+    if (!ranges.length) return;
+    const [first, ...rest] = ranges;
+    this.activeCell = { row: first.startRow, col: first.startCol };
+    this.selectionRange = { ...first };
+    this.extraRanges = rest;
+    this.updateSelectionHighlights();
+    this.tableEl
+      ?.querySelector(`td[data-row="${first.startRow}"][data-col="${first.startCol}"]`)
+      ?.scrollIntoView({ block: "center", inline: "center" });
+  }
+
+  clearExtraRanges(): void {
+    this.extraRanges = [];
+  }
+
   expandSelectionTo(row: number, col: number): void {
+    this.extraRanges = [];
     this.selectionRange.endRow = row;
     this.selectionRange.endCol = col;
     this.updateSelectionHighlights();
   }
 
   selectAll(sheet: SheetData): void {
+    this.extraRanges = [];
     this.selectionRange = {
       startRow: 0,
       startCol: 0,
@@ -194,17 +226,16 @@ export class SpreadsheetGrid {
 
   updateSelectionHighlights(): void {
     if (!this.tableEl) return;
-    const minR = Math.min(this.selectionRange.startRow, this.selectionRange.endRow);
-    const maxR = Math.max(this.selectionRange.startRow, this.selectionRange.endRow);
-    const minC = Math.min(this.selectionRange.startCol, this.selectionRange.endCol);
-    const maxC = Math.max(this.selectionRange.startCol, this.selectionRange.endCol);
+    const ranges = this.getSelectedRanges();
 
     const cells = this.tableEl.querySelectorAll(".sheet-cell");
     cells.forEach((cell) => {
       const r = parseInt((cell as HTMLElement).dataset.row || "0", 10);
       const c = parseInt((cell as HTMLElement).dataset.col || "0", 10);
 
-      const inRange = r >= minR && r <= maxR && c >= minC && c <= maxC;
+      const inRange = ranges.some(
+        (range) => r >= range.startRow && r <= range.endRow && c >= range.startCol && c <= range.endCol
+      );
       const isActive = r === this.activeCell.row && c === this.activeCell.col;
 
       cell.classList.toggle("sheet-cell-selected", inRange);

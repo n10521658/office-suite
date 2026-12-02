@@ -11,6 +11,9 @@ import {
   evaluateSheetFormulas,
   parseCSV,
   serializeCSV,
+  parseSheetLink,
+  clipRanges,
+  formatSheetLink,
 } from "../../domain/spreadsheet";
 import { XlsxDocument } from "../../infrastructure/spreadsheet/xlsx-document";
 import { SpreadsheetHistory } from "./spreadsheet-history";
@@ -19,6 +22,8 @@ import { SpreadsheetTabs, SpreadsheetTabsDelegate } from "./spreadsheet-tabs";
 import { SpreadsheetGrid, SpreadsheetGridDelegate } from "./spreadsheet-grid";
 import { SpreadsheetToolbar, SpreadsheetToolbarDelegate } from "./spreadsheet-toolbar";
 import { VbaPanel } from "./vba-panel";
+import { subpathFromState } from "../../domain/links/link-text";
+import { copyDeepLink } from "../common/copy-link";
 import { TextPromptModal } from "../common/text-prompt-modal";
 
 export const VIEW_TYPE_SHEET = "spreadsheet-editor-view";
@@ -138,8 +143,52 @@ export class SpreadsheetView
     return this.workbook.sheets[this.workbook.activeSheetIndex || 0] || this.workbook.sheets[0];
   }
 
+  // --- DEEP LINKS ---
+
+  /** Obsidian passes the `#...` part of a clicked link here, after the file has loaded. */
+  setEphemeralState(state: unknown): void {
+    super.setEphemeralState(state);
+    const subpath = subpathFromState(state);
+    if (subpath) this.openSubpath(subpath);
+  }
+
+  /** Show "Sheet#A1:B2,C3:D4". Only changes the selection, never the file. */
+  private openSubpath(subpath: string): void {
+    if (!this.workbook) return;
+    const target = parseSheetLink(subpath, this.workbook.sheets.map((s) => s.name));
+    if (!target) {
+      new Notice(`No sheet or cell range matches "${subpath}" in ${this.file?.name ?? "this file"}.`);
+      return;
+    }
+
+    // Commit an open cell edit first, so it is written to the sheet it belongs to.
+    this.gridContainerEl?.querySelector<HTMLInputElement>(".sheet-cell-editor")?.blur();
+
+    if (target.sheetIndex !== null && target.sheetIndex !== this.workbook.activeSheetIndex) {
+      this.onSelectSheet(target.sheetIndex);
+    }
+
+    const sheet = this.currentSheet;
+    const ranges = clipRanges(target.ranges, sheet.rowCount, sheet.colCount);
+    if (ranges.length < target.ranges.length) {
+      new Notice(`Some linked cells are outside the grid of "${sheet.name}".`);
+    }
+    this.grid.selectRanges(ranges);
+    this.updateFormulaBar();
+    if (this.app.workspace.getActiveViewOfType(SpreadsheetView) === this) {
+      this.gridContainerEl?.focus({ preventScroll: true });
+    }
+  }
+
+  async onCopySelectionLink(): Promise<void> {
+    if (!this.file || !this.workbook) return;
+    const sheetName = this.isCsv ? null : this.currentSheet.name;
+    await copyDeepLink(this.app, this.file, formatSheetLink(sheetName, this.grid.getSelectedRanges()));
+  }
+
   private buildUI(): void {
     this.contentEl.empty();
+    this.grid.clearExtraRanges();
 
     // 1. Toolbar
     this.toolbarEl = this.contentEl.createDiv({ cls: "docx-editor-toolbar sheet-toolbar" });
@@ -223,6 +272,7 @@ export class SpreadsheetView
   onSelectSheet(index: number): void {
     if (!this.workbook) return;
     this.workbook.activeSheetIndex = index;
+    this.grid.clearExtraRanges();
     this.renderGrid();
     this.renderTabs();
   }
@@ -251,6 +301,7 @@ export class SpreadsheetView
       rowHeights: {},
     });
     this.workbook.activeSheetIndex = this.workbook.sheets.length - 1;
+    this.grid.clearExtraRanges();
     this.renderGrid();
     this.renderTabs();
     this.history.push(this.workbook);
@@ -327,16 +378,13 @@ export class SpreadsheetView
 
   onApplyStyle(style: Partial<CellStyle>): void {
     const sheet = this.currentSheet;
-    const minR = Math.min(this.grid.selectionRange.startRow, this.grid.selectionRange.endRow);
-    const maxR = Math.max(this.grid.selectionRange.startRow, this.grid.selectionRange.endRow);
-    const minC = Math.min(this.grid.selectionRange.startCol, this.grid.selectionRange.endCol);
-    const maxC = Math.max(this.grid.selectionRange.startCol, this.grid.selectionRange.endCol);
-
-    for (let r = minR; r <= maxR; r++) {
-      for (let c = minC; c <= maxC; c++) {
-        const key = cellKey(r, c);
-        if (!sheet.cells[key]) sheet.cells[key] = {};
-        sheet.cells[key].style = { ...sheet.cells[key].style, ...style };
+    for (const range of this.grid.getSelectedRanges()) {
+      for (let r = range.startRow; r <= range.endRow; r++) {
+        for (let c = range.startCol; c <= range.endCol; c++) {
+          const key = cellKey(r, c);
+          if (!sheet.cells[key]) sheet.cells[key] = {};
+          sheet.cells[key].style = { ...sheet.cells[key].style, ...style };
+        }
       }
     }
 
@@ -367,14 +415,11 @@ export class SpreadsheetView
 
   onClear(): void {
     const sheet = this.currentSheet;
-    const minR = Math.min(this.grid.selectionRange.startRow, this.grid.selectionRange.endRow);
-    const maxR = Math.max(this.grid.selectionRange.startRow, this.grid.selectionRange.endRow);
-    const minC = Math.min(this.grid.selectionRange.startCol, this.grid.selectionRange.endCol);
-    const maxC = Math.max(this.grid.selectionRange.startCol, this.grid.selectionRange.endCol);
-
-    for (let r = minR; r <= maxR; r++) {
-      for (let c = minC; c <= maxC; c++) {
-        delete sheet.cells[cellKey(r, c)];
+    for (const range of this.grid.getSelectedRanges()) {
+      for (let r = range.startRow; r <= range.endRow; r++) {
+        for (let c = range.startCol; c <= range.endCol; c++) {
+          delete sheet.cells[cellKey(r, c)];
+        }
       }
     }
 
@@ -386,21 +431,18 @@ export class SpreadsheetView
 
   onCopy(): void {
     const sheet = this.currentSheet;
-    const minR = Math.min(this.grid.selectionRange.startRow, this.grid.selectionRange.endRow);
-    const maxR = Math.max(this.grid.selectionRange.startRow, this.grid.selectionRange.endRow);
-    const minC = Math.min(this.grid.selectionRange.startCol, this.grid.selectionRange.endCol);
-    const maxC = Math.max(this.grid.selectionRange.startCol, this.grid.selectionRange.endCol);
-
     const rows: string[] = [];
-    for (let r = minR; r <= maxR; r++) {
-      const rowVals: string[] = [];
-      for (let c = minC; c <= maxC; c++) {
-        const cell = sheet.cells[cellKey(r, c)];
-        rowVals.push(
-          cell?.formula || (cell?.value !== undefined && cell?.value !== null ? String(cell.value) : "")
-        );
+    for (const range of this.grid.getSelectedRanges()) {
+      for (let r = range.startRow; r <= range.endRow; r++) {
+        const rowVals: string[] = [];
+        for (let c = range.startCol; c <= range.endCol; c++) {
+          const cell = sheet.cells[cellKey(r, c)];
+          rowVals.push(
+            cell?.formula || (cell?.value !== undefined && cell?.value !== null ? String(cell.value) : "")
+          );
+        }
+        rows.push(rowVals.join("\t"));
       }
-      rows.push(rowVals.join("\t"));
     }
 
     void navigator.clipboard.writeText(rows.join("\n"));

@@ -1,6 +1,7 @@
 import { runPptxTestSuite } from "./test-pptx-suite";
 import { runXlsxTestSuite } from "./test-xlsx-suite";
 import { runXlsmTestSuite } from "./test-xlsm-suite";
+import { runDeepLinkTestSuite } from "./test-deep-links";
 import { runTestSuite as runPdfTestSuite } from "./test-pdf-suite";
 import { runPdfTextSelectionTestSuite } from "./test-pdf-text-selection";
 import { runPdfTwoFingerZoomTestSuite } from "./test-pdf-two-finger-zoom";
@@ -19,6 +20,9 @@ async function main() {
 
   // 2b. Run XLSM / VBA macro-preservation and parsing Suite
   await runXlsmTestSuite();
+
+  // 2c. Run deep link suite
+  runDeepLinkTestSuite();
 
   // 3. Run PDF Suite
   await runPdfTestSuite();

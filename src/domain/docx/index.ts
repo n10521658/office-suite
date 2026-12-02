@@ -3,3 +3,4 @@ export * from "./models/style";
 export * from "./models/page-setup";
 export * from "./services/ooxml-parser";
 export * from "./services/ooxml-serializer";
+export * from "./services/docx-link";

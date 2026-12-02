@@ -255,6 +255,29 @@ export default class OfficeSuitePlugin extends Plugin {
       },
     });
 
+    this.addCommand({
+      id: "sheet-copy-selection-link",
+      name: "Spreadsheet: Copy deep link to selected cells",
+      checkCallback: (checking: boolean) => {
+        const activeView = this.app.workspace.getActiveViewOfType(SpreadsheetView);
+        if (!activeView) return false;
+        if (!checking) void activeView.onCopySelectionLink();
+        return true;
+      },
+    });
+
+    // Commands for Word documents
+    this.addCommand({
+      id: "docx-copy-selection-link",
+      name: "Word: Copy deep link to selection",
+      checkCallback: (checking: boolean) => {
+        const activeView = this.app.workspace.getActiveViewOfType(DocxView);
+        if (!activeView) return false;
+        if (!checking) void activeView.onCopySelectionLink();
+        return true;
+      },
+    });
+
     // Flush any pending debounced save when Obsidian is closing/reloading.
     this.registerEvent(
       this.app.workspace.on("quit", (tasks: Tasks) => {

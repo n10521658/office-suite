@@ -1,11 +1,13 @@
 import { FileView, TFile, WorkspaceLeaf, Notice } from "obsidian";
 import { PptxDocument } from "../../infrastructure/pptx/pptx-document";
-import { TransitionType, PptxPresentation } from "../../domain/pptx";
+import { TransitionType, parseSlideLink } from "../../domain/pptx";
 import { PptxToolbar, PptxToolbarDelegate, PptxViewMode } from "./pptx-toolbar";
 import { PptxSidebar, PptxSidebarDelegate } from "./pptx-sidebar";
 import { PptxStage, PptxStageDelegate } from "./pptx-stage";
 import { PptxNotes, PptxNotesDelegate } from "./pptx-notes";
 import { PptxSlideshow, PptxSlideshowDelegate } from "./pptx-slideshow";
+import { subpathFromState } from "../../domain/links/link-text";
+import { copyDeepLink } from "../common/copy-link";
 import type OfficeSuitePlugin from "../../main";
 
 export const VIEW_TYPE_PPTX = "pptx-view";
@@ -140,19 +142,6 @@ export class PptxView
       this.activeSlideIndex = 0;
       this.dirty = false;
 
-      // Check URL deep link / subpath (e.g. #slide=3)
-      const state = this.leaf.getViewState()?.state as Record<string, unknown> | undefined;
-      const subpath = typeof state?.subpath === "string" ? state.subpath : undefined;
-      if (subpath && subpath.includes("slide=")) {
-        const match = subpath.match(/slide=(\d+)/);
-        if (match) {
-          const targetSlide = parseInt(match[1], 10) - 1;
-          if (targetSlide >= 0 && targetSlide < pres.slides.length) {
-            this.activeSlideIndex = targetSlide;
-          }
-        }
-      }
-
       // Render components
       if (this.sidebarEl) {
         this.sidebar.render(this.sidebarEl, pres, this.activeSlideIndex, this);
@@ -185,6 +174,28 @@ export class PptxView
         errBox.createEl("p", { text: err?.message || String(err) });
       }
     }
+  }
+
+  /** Obsidian passes the `#...` part of a clicked link here, after the file has loaded. */
+  setEphemeralState(state: unknown): void {
+    super.setEphemeralState(state);
+    const subpath = subpathFromState(state);
+    if (subpath) this.openSubpath(subpath);
+  }
+
+  /** Show a slide, and select a shape on it when the link names one. */
+  private openSubpath(subpath: string): void {
+    if (!this.pptxDoc) return;
+    const target = parseSlideLink(subpath, this.pptxDoc.getPresentation().slides);
+    if (!target) {
+      new Notice(`No slide matches "${subpath}" in ${this.file?.name ?? "this presentation"}.`);
+      return;
+    }
+    if (target.elementId && this.viewMode !== "single") this.onSetViewMode("single");
+    // Skip the transition: it would replace the slide element after the shape is selected.
+    this.stage.goToSlide(target.slideIndex, true);
+    if (target.elementId) this.stage.selectElement(target.elementId);
+    else if (subpath.includes("#")) new Notice(`Slide ${target.slideIndex + 1} has no shape matching the link.`);
   }
 
   async onUnloadFile(file: TFile): Promise<void> {
@@ -353,13 +364,7 @@ export class PptxView
 
   async onCopySlideLink(): Promise<void> {
     if (!this.file) return;
-    const link = `[[${this.file.name}#slide=${this.activeSlideIndex + 1}]]`;
-    try {
-      await navigator.clipboard.writeText(link);
-      new Notice(`Copied slide link to clipboard: ${link}`);
-    } catch (e) {
-      new Notice(`Slide link: ${link}`);
-    }
+    await copyDeepLink(this.app, this.file, `#slide=${this.activeSlideIndex + 1}`);
   }
 
   onPrint(): void {
