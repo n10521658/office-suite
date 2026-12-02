@@ -4,6 +4,9 @@ import { EditorView, NodeView } from "prosemirror-view";
 import { DocxDocument } from "../../infrastructure/docx/docx-document";
 import { TextPromptModal } from "../common/text-prompt-modal";
 
+/** Marks a transaction that only records an image's natural size. */
+export const IMAGE_MEASURED_META = "docxImageMeasured";
+
 export class DocxImageView implements NodeView {
   dom: HTMLElement;
   private img: HTMLImageElement;
@@ -65,6 +68,8 @@ export class DocxImageView implements NodeView {
                 (this.node.attrs.height as number) ||
                 Math.round((currentWidth / nw) * nh),
             });
+            // Measuring is not an edit: it must not save the file or be undoable.
+            tr.setMeta(IMAGE_MEASURED_META, true).setMeta("addToHistory", false);
             this.view.dispatch(tr);
           }
         }

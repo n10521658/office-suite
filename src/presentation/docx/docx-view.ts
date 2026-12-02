@@ -12,7 +12,7 @@ import { subpathFromState } from "../../domain/links/link-text";
 import { copyDeepLink } from "../common/copy-link";
 import { DocxToolbar, DocxToolbarDelegate } from "./docx-toolbar";
 import { DocxCommands } from "./docx-commands";
-import { DocxImageView } from "./docx-image-view";
+import { DocxImageView, IMAGE_MEASURED_META } from "./docx-image-view";
 
 export const VIEW_TYPE_DOCX = "docx-editor-view";
 
@@ -125,7 +125,7 @@ export class DocxView extends FileView implements DocxToolbarDelegate {
         if (!this.editorView) return;
         const newState = this.editorView.state.apply(tr);
         this.editorView.updateState(newState);
-        if (tr.docChanged) this.scheduleSave();
+        if (tr.docChanged && !tr.getMeta(IMAGE_MEASURED_META)) this.scheduleSave();
         this.updateToolbarStatus();
       },
       handleDOMEvents: {
