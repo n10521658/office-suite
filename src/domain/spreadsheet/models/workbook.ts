@@ -16,6 +16,13 @@ export interface SheetData {
   colWidths: Record<number, number>; // colIndex -> px width
   rowHeights: Record<number, number>; // rowIndex -> px height
   merges?: MergeRange[];
+  /**
+   * Package part that backs this sheet, e.g. `xl/worksheets/sheet3.xml`.
+   * Undefined for sheets created in the editor.
+   */
+  partPath?: string;
+  /** Chart sheets are readable but are never rewritten as worksheets. */
+  chartsheet?: boolean;
 }
 
 export interface WorkbookData {

@@ -6,6 +6,7 @@ import {
   CellRange,
   CellStyle,
   CellData,
+  VbaModule,
   cellKey,
   evaluateSheetFormulas,
   parseCSV,
@@ -17,6 +18,7 @@ import { FormulaBar, FormulaBarDelegate } from "./formula-bar";
 import { SpreadsheetTabs, SpreadsheetTabsDelegate } from "./spreadsheet-tabs";
 import { SpreadsheetGrid, SpreadsheetGridDelegate } from "./spreadsheet-grid";
 import { SpreadsheetToolbar, SpreadsheetToolbarDelegate } from "./spreadsheet-toolbar";
+import { VbaPanel } from "./vba-panel";
 import { TextPromptModal } from "../common/text-prompt-modal";
 
 export const VIEW_TYPE_SHEET = "spreadsheet-editor-view";
@@ -31,12 +33,15 @@ export class SpreadsheetView
   isCsv = false;
   dirty = false;
   paperTheme: "light" | "dark" = "light";
+  macroEnabled = false;
+  macroCount = 0;
 
   private history = new SpreadsheetHistory();
   private toolbar = new SpreadsheetToolbar();
   private formulaBar = new FormulaBar();
   private grid = new SpreadsheetGrid();
   private tabs = new SpreadsheetTabs();
+  private vbaPanel = new VbaPanel();
 
   private toolbarEl: HTMLElement | null = null;
   private formulaBarEl: HTMLElement | null = null;
@@ -61,7 +66,12 @@ export class SpreadsheetView
   }
 
   canAcceptExtension(extension: string): boolean {
-    return extension === "xlsx" || extension === "csv" || extension === "tsv";
+    return (
+      extension === "xlsx" ||
+      extension === "xlsm" ||
+      extension === "csv" ||
+      extension === "tsv"
+    );
   }
 
   async onLoadFile(file: TFile): Promise<void> {
@@ -87,6 +97,9 @@ export class SpreadsheetView
       return;
     }
 
+    this.macroEnabled = this.isCsv ? false : this.xlsxDoc?.isMacroEnabled() ?? false;
+    this.macroCount = this.isCsv ? 0 : this.xlsxDoc?.getVbaProject()?.modules.length ?? 0;
+
     status.remove();
     this.buildUI();
     this.setTheme(this.paperTheme);
@@ -103,6 +116,9 @@ export class SpreadsheetView
     if (this.saveTimer) window.clearTimeout(this.saveTimer);
     if (this.dirty) await this.saveNow();
     this.history.clear();
+    this.vbaPanel.destroy();
+    this.macroEnabled = false;
+    this.macroCount = 0;
     this.workbook = null;
     this.xlsxDoc = null;
   }
@@ -133,13 +149,23 @@ export class SpreadsheetView
     this.formulaBarEl = this.contentEl.createDiv({ cls: "sheet-formula-bar" });
     this.formulaBar.build(this.formulaBarEl, this);
 
-    // 3. Grid View Area
-    this.gridContainerEl = this.contentEl.createDiv({ cls: "sheet-grid-container" });
+    // 3. Grid + tabs, with the Macros drawer on the right
+    const bodyEl = this.contentEl.createDiv({ cls: "sheet-body" });
+    const mainEl = bodyEl.createDiv({ cls: "sheet-main" });
+
+    this.gridContainerEl = mainEl.createDiv({ cls: "sheet-grid-container" });
     this.renderGrid();
 
     // 4. Bottom Tab Bar
-    this.bottomTabBarEl = this.contentEl.createDiv({ cls: "sheet-tab-bar" });
+    this.bottomTabBarEl = mainEl.createDiv({ cls: "sheet-tab-bar" });
     this.renderTabs();
+
+    // 5. Macros panel (read-only; hidden until toggled)
+    this.vbaPanel.destroy();
+    this.vbaPanel.mount(bodyEl, () => this.onToggleVbaPanel(false));
+    this.vbaPanel.setProject(this.xlsxDoc?.getVbaProject() ?? null, this.macroEnabled);
+    this.vbaPanel.toggle(false);
+    this.toolbar.updateVbaChip(false);
   }
 
   private renderGrid(): void {
@@ -510,6 +536,37 @@ export class SpreadsheetView
     sheet.cells[key].formula = `=${fn}()`;
     this.updateFormulaBar();
     this.formulaBar.focusFormulaInput();
+  }
+
+  // --- MACROS (read-only; never executed) ---
+
+  /** True when the open workbook has a readable VBA project. */
+  hasMacros(): boolean {
+    const project = this.xlsxDoc?.getVbaProject();
+    return !!project && project.modules.length > 0;
+  }
+
+  /** Module currently shown in the Macros panel. */
+  getActiveVbaModule(): VbaModule | null {
+    return this.vbaPanel.getActiveModule();
+  }
+
+  /** Toggle the Macros drawer (toolbar chip and command palette entry). */
+  onToggleVbaPanel(force?: boolean): void {
+    if (!this.workbook) return;
+    const open = force ?? !this.vbaPanel.isVisible();
+    this.vbaPanel.toggle(open);
+    this.toolbar.updateVbaChip(open);
+  }
+
+  /** Toolbar chip click target. */
+  onToggleMacros(): void {
+    this.onToggleVbaPanel();
+  }
+
+  /** Copy the source of the module currently shown in the Macros panel. */
+  async onCopyActiveVbaModule(): Promise<void> {
+    await this.vbaPanel.copyActiveModule();
   }
 
   setTheme(theme: "light" | "dark"): void {

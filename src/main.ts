@@ -19,9 +19,10 @@ export default class OfficeSuitePlugin extends Plugin {
     this.registerView(VIEW_TYPE_DOCX, (leaf: WorkspaceLeaf) => new DocxView(leaf));
     this.registerExtensions(["docx"], VIEW_TYPE_DOCX);
 
-    // 2. Spreadsheet View (XLSX, CSV, TSV)
+    // 2. Spreadsheet View (XLSX, XLSM, CSV, TSV)
     this.registerView(VIEW_TYPE_SHEET, (leaf: WorkspaceLeaf) => new SpreadsheetView(leaf));
     this.registerExtensions(["xlsx"], VIEW_TYPE_SHEET);
+    this.registerExtensions(["xlsm"], VIEW_TYPE_SHEET);
     this.registerExtensions(["csv", "tsv"], VIEW_TYPE_SHEET);
 
     // 3. PDF Editor & Annotation View
@@ -216,6 +217,37 @@ export default class OfficeSuitePlugin extends Plugin {
         if (activeLeaf) {
           if (!checking) {
             void activeLeaf.onRotatePage();
+          }
+          return true;
+        }
+        return false;
+      },
+    });
+
+    // Commands for the spreadsheet (spreadsheet view)
+    this.addCommand({
+      id: "sheet-toggle-vba-panel",
+      name: "Spreadsheet: Toggle VBA macros panel",
+      checkCallback: (checking: boolean) => {
+        const activeView = this.app.workspace.getActiveViewOfType(SpreadsheetView);
+        if (activeView && activeView.hasMacros()) {
+          if (!checking) {
+            activeView.onToggleVbaPanel();
+          }
+          return true;
+        }
+        return false;
+      },
+    });
+
+    this.addCommand({
+      id: "sheet-copy-vba-module",
+      name: "Spreadsheet: Copy active VBA module",
+      checkCallback: (checking: boolean) => {
+        const activeView = this.app.workspace.getActiveViewOfType(SpreadsheetView);
+        if (activeView && activeView.hasMacros() && activeView.getActiveVbaModule()) {
+          if (!checking) {
+            void activeView.onCopyActiveVbaModule();
           }
           return true;
         }

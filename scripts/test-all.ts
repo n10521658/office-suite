@@ -1,5 +1,6 @@
 import { runPptxTestSuite } from "./test-pptx-suite";
 import { runXlsxTestSuite } from "./test-xlsx-suite";
+import { runXlsmTestSuite } from "./test-xlsm-suite";
 import { runTestSuite as runPdfTestSuite } from "./test-pdf-suite";
 import { runPdfTextSelectionTestSuite } from "./test-pdf-text-selection";
 import { runPdfTwoFingerZoomTestSuite } from "./test-pdf-two-finger-zoom";
@@ -15,6 +16,9 @@ async function main() {
 
   // 2. Run XLSX Spreadsheet Suite
   await runXlsxTestSuite();
+
+  // 2b. Run XLSM / VBA macro-preservation and parsing Suite
+  await runXlsmTestSuite();
 
   // 3. Run PDF Suite
   await runPdfTestSuite();

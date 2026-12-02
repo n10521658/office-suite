@@ -4,6 +4,13 @@ import { evaluateSheetFormulas } from "../formula/formula-engine";
 import { escapeXml } from "../../../core/utils/xml";
 import { CellValue } from "../models/cell";
 import { XlsxStyleService } from "./xlsx-style-service";
+import {
+  buildWorkbookRelationships,
+  buildWorkbookXml,
+  planPackage,
+  worksheetContentType,
+  XlsxPackageContext,
+} from "./xlsx-package";
 
 export interface SerializedXlsxXmls {
   worksheets: { path: string; xml: string }[];
@@ -11,14 +18,21 @@ export interface SerializedXlsxXmls {
   workbookXml: string;
   relationshipsXml: string;
   stylesXml: string;
+  /** Parts created by this save that need a content-type override. */
+  newParts: { path: string; contentType: string }[];
+  /** Part path chosen for each sheet of the workbook (index-aligned). */
+  sheetAssignments: { partPath: string; chartsheet: boolean }[];
 }
 
 export class XlsxService {
   buildXmlBundle(
     data: WorkbookData,
     styleService: XlsxStyleService = new XlsxStyleService(),
-    originalDocs?: Map<string, Document>
+    originalDocs?: Map<string, Document>,
+    packageContext?: XlsxPackageContext
   ): SerializedXlsxXmls {
+    const context: XlsxPackageContext = packageContext ?? {};
+    const plan = planPackage(data, context);
     // 1. Collect all shared strings
     const stringMap = new Map<string, number>();
     const sharedStrings: string[] = [];
@@ -45,6 +59,9 @@ export class XlsxService {
 
     for (let sIdx = 0; sIdx < data.sheets.length; sIdx++) {
       const sheet = data.sheets[sIdx];
+      const planEntry = plan.sheets[sIdx];
+      // Chart sheets are not cell grids - leave the original part untouched.
+      if (planEntry.chartsheet) continue;
       evaluateSheetFormulas(sheet);
 
       // Group cells by row
@@ -134,7 +151,7 @@ export class XlsxService {
         mergesXml += `</mergeCells>`;
       }
 
-      const targetPath = `xl/worksheets/sheet${sIdx + 1}.xml`;
+      const targetPath = planEntry.partPath;
       const origDoc = originalDocs?.get(targetPath);
 
       let finalWsXml: string;
@@ -208,29 +225,23 @@ export class XlsxService {
     sstXml += `</sst>`;
 
     // 4. Write Workbook XML
-    let sheetsXml = `<sheets>`;
-    for (let i = 0; i < data.sheets.length; i++) {
-      sheetsXml += `<sheet name="${escapeXml(data.sheets[i].name)}" sheetId="${i + 1}" r:id="rId${i + 1}"/>`;
-    }
-    sheetsXml += `</sheets>`;
-
-    const wbXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships">
-  ${sheetsXml}
-</workbook>`;
+    //    The original <workbook> document is reused so fileVersion, workbookPr,
+    //    bookViews, definedNames, calcPr, pivotCaches, extLst and the mc: /
+    //    x15 / xr namespace declarations all survive. Only <sheets> is rebuilt.
+    const wbXml = buildWorkbookXml(data, plan, context.workbookXml);
 
     // 5. Write Relationships
-    let relsXml = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">`;
-    for (let i = 0; i < data.sheets.length; i++) {
-      relsXml += `<Relationship Id="rId${i + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet${i + 1}.xml"/>`;
-    }
-    relsXml += `<Relationship Id="rId${data.sheets.length + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/sharedStrings" Target="sharedStrings.xml"/>`;
-    relsXml += `<Relationship Id="rId${data.sheets.length + 2}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles" Target="styles.xml"/>`;
-    relsXml += `</Relationships>`;
+    //    Merge-preserving: unmatched relationships (vbaProject, calcChain,
+    //    theme, externalLink, pivotCacheDefinition, customXml, ...) keep their
+    //    original ids; only worksheet/sharedStrings/styles entries are touched.
+    const relsXml = buildWorkbookRelationships(plan, context.relationshipsXml);
 
     // 6. Styles XML
     const stylesXml = styleService.toXml();
+
+    const newParts = plan.sheets
+      .filter((entry) => entry.isNew && !entry.chartsheet)
+      .map((entry) => ({ path: entry.partPath, contentType: worksheetContentType() }));
 
     return {
       worksheets,
@@ -238,6 +249,11 @@ export class XlsxService {
       workbookXml: wbXml,
       relationshipsXml: relsXml,
       stylesXml,
+      newParts,
+      sheetAssignments: plan.sheets.map((entry) => ({
+        partPath: entry.partPath,
+        chartsheet: entry.chartsheet,
+      })),
     };
   }
 }

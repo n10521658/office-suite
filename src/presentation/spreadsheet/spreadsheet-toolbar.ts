@@ -16,12 +16,18 @@ export interface SpreadsheetToolbarDelegate {
   onDeleteRow(): void;
   onDeleteColumn(): void;
   onInsertFunction(fn: string): void;
+  /** True when the open workbook is macro-enabled (or has a VBA project). */
+  macroEnabled: boolean;
+  /** Number of VBA modules found in the open workbook. */
+  macroCount: number;
+  onToggleMacros(): void;
 }
 
 export class SpreadsheetToolbar {
   public saveIndicatorEl: HTMLElement | null = null;
   public lightThemeBtn: HTMLElement | null = null;
   public darkThemeBtn: HTMLElement | null = null;
+  public vbaChipEl: HTMLButtonElement | null = null;
 
   build(container: HTMLElement, delegate: SpreadsheetToolbarDelegate): void {
     container.empty();
@@ -135,8 +141,22 @@ export class SpreadsheetToolbar {
       },
     });
 
-    // 12. Right Side: Theme Toggle + Save Indicator
+    // 12. Right Side: Macro chip + Theme Toggle + Save Indicator
     const rightWrap = container.createDiv({ cls: "docx-toolbar-right" });
+
+    if (delegate.macroEnabled) {
+      const chip = ToolbarBuilder.createButton(rightWrap, {
+        label: "VBA",
+        title: "Show VBA macros (read-only, macros are never executed)",
+        className: "sheet-vba-chip",
+        onClick: () => delegate.onToggleMacros(),
+      });
+      chip.createSpan({
+        cls: "sheet-vba-chip-count",
+        text: String(delegate.macroCount),
+      });
+      this.vbaChipEl = chip;
+    }
 
     const themeToggle = ToolbarBuilder.createThemeToggle(
       rightWrap,
@@ -158,5 +178,9 @@ export class SpreadsheetToolbar {
     if (this.saveIndicatorEl) {
       this.saveIndicatorEl.setText(dirty ? "Saving…" : "Saved");
     }
+  }
+
+  updateVbaChip(active: boolean): void {
+    this.vbaChipEl?.toggleClass("is-active", active);
   }
 }

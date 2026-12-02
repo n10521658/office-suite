@@ -10,23 +10,42 @@ import {
   CellStyle,
 } from "../../domain/spreadsheet";
 import { XlsxStyleService } from "../../domain/spreadsheet/services/xlsx-style-service";
+import {
+  mergeContentTypeOverrides,
+  XlsxPackageContext,
+  worksheetContentType,
+} from "../../domain/spreadsheet/services/xlsx-package";
+import { parseVbaProject, VbaProject } from "../../domain/spreadsheet/services/vba-project";
 
 export class XlsxDocument {
   private zip: JSZip;
   private workbookData: WorkbookData;
   private styleService: XlsxStyleService;
   private originalWsDocs: Map<string, Document>;
+  private originalWorkbookXml?: string;
+  private originalRelsXml?: string;
+  private packageParts: Set<string>;
+  private vbaProject: VbaProject | null = null;
+  private macroEnabled = false;
 
   private constructor(
     zip: JSZip,
     workbookData: WorkbookData,
     styleService: XlsxStyleService,
-    originalWsDocs: Map<string, Document>
+    originalWsDocs: Map<string, Document>,
+    packageContext: XlsxPackageContext = {},
+    vbaProject: VbaProject | null = null,
+    macroEnabled = false
   ) {
     this.zip = zip;
     this.workbookData = workbookData;
     this.styleService = styleService;
     this.originalWsDocs = originalWsDocs;
+    this.originalWorkbookXml = packageContext.workbookXml;
+    this.originalRelsXml = packageContext.relationshipsXml;
+    this.packageParts = packageContext.knownParts ?? new Set<string>();
+    this.vbaProject = vbaProject;
+    this.macroEnabled = macroEnabled;
   }
 
   static async load(bytes: ArrayBuffer): Promise<XlsxDocument> {
@@ -72,15 +91,26 @@ export class XlsxDocument {
     // Rel map
     const relsFile = zip.file("xl/_rels/workbook.xml.rels");
     const relMap: Record<string, string> = {};
+    const relTypes: Record<string, string> = {};
+    let relsXmlText: string | undefined;
     if (relsFile) {
-      const relsXml = await relsFile.async("text");
-      const relsDoc = parser.parseFromString(relsXml, "application/xml");
+      relsXmlText = await relsFile.async("text");
+      const relsDoc = parser.parseFromString(relsXmlText, "application/xml");
       const relNodes = relsDoc.getElementsByTagName("Relationship");
       for (let i = 0; i < relNodes.length; i++) {
         const id = relNodes[i].getAttribute("Id");
         const target = relNodes[i].getAttribute("Target");
+        const type = relNodes[i].getAttribute("Type");
         if (id && target) relMap[id] = target.replace(/^xl\//, "").replace(/^\//, "");
+        if (id && type) relTypes[id] = type;
       }
+    }
+
+    const contentTypesFile = zip.file("[Content_Types].xml");
+    const contentTypesXml = contentTypesFile ? await contentTypesFile.async("text") : undefined;
+    const packageParts = new Set<string>();
+    for (const entry of Object.keys(zip.files)) {
+      if (!zip.files[entry].dir) packageParts.add(entry);
     }
 
     const sheetNodes = wbDoc.getElementsByTagName("sheet");
@@ -93,13 +123,15 @@ export class XlsxDocument {
       const rId = sNode.getAttribute("r:id") || sNode.getAttribute("id") || `rId${i + 1}`;
       let targetPath = relMap[rId] || `worksheets/sheet${i + 1}.xml`;
       if (!targetPath.startsWith("xl/")) targetPath = `xl/${targetPath}`;
+      const isChartsheet =
+        /(^|\/)chartsheets\//i.test(targetPath) || /\/chartsheet$/i.test(relTypes[rId] || "");
 
       const wsFile = zip.file(targetPath);
       if (!wsFile) continue;
 
       const wsXml = await wsFile.async("text");
       const wsDoc = parser.parseFromString(wsXml, "application/xml");
-      originalWsDocs.set(targetPath, wsDoc);
+      if (!isChartsheet) originalWsDocs.set(targetPath, wsDoc);
 
       const sheetData: SheetData = {
         id: `sheet_${i + 1}`,
@@ -110,7 +142,9 @@ export class XlsxDocument {
         colWidths: {},
         rowHeights: {},
         merges: [],
+        partPath: targetPath,
       };
+      if (isChartsheet) sheetData.chartsheet = true;
 
       // Col widths
       const colNodes = wsDoc.getElementsByTagName("col");
@@ -244,6 +278,28 @@ export class XlsxDocument {
       });
     }
 
+    // 3. Macro-enabled parts: read the VBA project (never executed) and keep
+    // the package context needed to write every foreign part back untouched.
+    let vbaProject: VbaProject | null = null;
+    let macroEnabled = false;
+    const vbaFile = zip.file("xl/vbaProject.bin");
+    if (vbaFile) {
+      macroEnabled = true;
+      try {
+        const vbaBytes = await vbaFile.async("uint8array");
+        vbaProject = parseVbaProject(vbaBytes);
+        if (vbaProject.parseError) {
+          console.warn("Office Suite: could not read the VBA project:", vbaProject.parseError);
+        }
+      } catch (err) {
+        vbaProject = { modules: [], parseError: (err as Error).message };
+        console.warn("Office Suite: could not read the VBA project:", err);
+      }
+    }
+    if (!macroEnabled && contentTypesXml) {
+      macroEnabled = contentTypesXml.includes("macroEnabled");
+    }
+
     return new XlsxDocument(
       zip,
       {
@@ -251,12 +307,29 @@ export class XlsxDocument {
         activeSheetIndex: 0,
       },
       styleService,
-      originalWsDocs
+      originalWsDocs,
+      {
+        workbookXml: wbXml,
+        relationshipsXml: relsXmlText,
+        knownParts: packageParts,
+      },
+      vbaProject,
+      macroEnabled
     );
   }
 
   getWorkbookData(): WorkbookData {
     return this.workbookData;
+  }
+
+  /** True when the workbook is macro-enabled (.xlsm) or carries a VBA part. */
+  isMacroEnabled(): boolean {
+    return this.macroEnabled;
+  }
+
+  /** Parsed VBA project, or null when the file has none. Never executes code. */
+  getVbaProject(): VbaProject | null {
+    return this.vbaProject;
   }
 
   static createEmpty(): XlsxDocument {
@@ -288,28 +361,46 @@ export class XlsxDocument {
     const bundle = defaultXlsxService.buildXmlBundle(
       data,
       this.styleService,
-      this.originalWsDocs
+      this.originalWsDocs,
+      {
+        workbookXml: this.originalWorkbookXml,
+        relationshipsXml: this.originalRelsXml,
+        knownParts: this.packageParts,
+      }
     );
 
-    // 1. Worksheets
+    // 1. Worksheets (sheet parts only; chart sheets are left untouched)
     for (const ws of bundle.worksheets) {
       zip.file(ws.path, ws.xml);
+      this.packageParts.add(ws.path);
     }
+
+    // Remember the part chosen for every sheet so later saves stay stable
+    // (a sheet added in the editor must not get a fresh part each save).
+    data.sheets.forEach((sheet, index) => {
+      const assignment = bundle.sheetAssignments[index];
+      if (!assignment) return;
+      sheet.partPath = assignment.partPath;
+      if (assignment.chartsheet) sheet.chartsheet = true;
+    });
 
     // 2. Shared Strings
     zip.file("xl/sharedStrings.xml", bundle.sharedStringsXml);
 
     // 3. Workbook
     zip.file("xl/workbook.xml", bundle.workbookXml);
+    this.originalWorkbookXml = bundle.workbookXml;
 
     // 4. Relationships
     zip.file("xl/_rels/workbook.xml.rels", bundle.relationshipsXml);
+    this.originalRelsXml = bundle.relationshipsXml;
 
     // 5. Styles
     zip.file("xl/styles.xml", bundle.stylesXml);
 
     // 6. Base Content_Types and relationships if missing
-    if (!zip.file("[Content_Types].xml")) {
+    const existingContentTypes = zip.file("[Content_Types].xml");
+    if (!existingContentTypes) {
       zip.file(
         "[Content_Types].xml",
         `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
@@ -321,6 +412,18 @@ export class XlsxDocument {
   <Override PartName="/xl/styles.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml"/>
 </Types>`
       );
+    }
+
+    // 7. Content-type overrides for parts this save created (e.g. a sheet the
+    //    user added to an .xlsm) so the package stays valid.
+    const contentTypesFile = zip.file("[Content_Types].xml");
+    if (contentTypesFile) {
+      const current = await contentTypesFile.async("text");
+      const merged = mergeContentTypeOverrides(
+        current,
+        bundle.newParts.map((part) => ({ path: part.path, contentType: part.contentType }))
+      );
+      if (merged && merged !== current) zip.file("[Content_Types].xml", merged);
     }
 
     if (!zip.file("_rels/.rels")) {
