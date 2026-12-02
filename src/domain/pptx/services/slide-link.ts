@@ -3,7 +3,8 @@ import { normalizeLinkText } from "../../links/link-text";
 
 export interface SlideLinkTarget {
   slideIndex: number;
-  elementId: string | null;
+  /** The linked shape: null when the link names none, undefined when it names one that is missing. */
+  elementId: string | null | undefined;
 }
 
 /**
@@ -33,5 +34,5 @@ export function parseSlideLink(subpath: string, slides: PptxSlide[]): SlideLinkT
   const element = slides[slideIndex].elements.find(
     (el) => !el.isLayoutElement && normalizeLinkText(el.name) === shapeName
   );
-  return { slideIndex, elementId: element?.id ?? null };
+  return { slideIndex, elementId: element?.id };
 }

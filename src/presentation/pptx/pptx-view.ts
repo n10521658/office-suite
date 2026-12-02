@@ -195,7 +195,7 @@ export class PptxView
     // Skip the transition: it would replace the slide element after the shape is selected.
     this.stage.goToSlide(target.slideIndex, true);
     if (target.elementId) this.stage.selectElement(target.elementId);
-    else if (subpath.includes("#")) new Notice(`Slide ${target.slideIndex + 1} has no shape matching the link.`);
+    else if (target.elementId === undefined) new Notice(`Slide ${target.slideIndex + 1} has no shape matching the link.`);
   }
 
   async onUnloadFile(file: TFile): Promise<void> {

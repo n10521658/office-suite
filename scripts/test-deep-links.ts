@@ -88,9 +88,9 @@ function testSlides(): void {
   assert.deepEqual(parseSlideLink("slide=3", slides), { slideIndex: 2, elementId: null });
   assert.equal(parseSlideLink("2", slides)?.slideIndex, 1);
   assert.equal(parseSlideLink("2024", slides)?.slideIndex, 2);
-  assert.equal(parseSlideLink("c# tips", slides)?.slideIndex, 1);
+  assert.deepEqual(parseSlideLink("C# tips", slides), { slideIndex: 1, elementId: null });
   assert.deepEqual(parseSlideLink("slide=1#title 1", slides), { slideIndex: 0, elementId: "el0" });
-  assert.deepEqual(parseSlideLink("Welcome#Nope", slides), { slideIndex: 0, elementId: null });
+  assert.deepEqual(parseSlideLink("Welcome#Nope", slides), { slideIndex: 0, elementId: undefined });
   for (const bad of ["slide=0", "slide=4", "Missing"]) assert.equal(parseSlideLink(bad, slides), null, bad);
 }
 
