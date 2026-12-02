@@ -14,6 +14,9 @@ import {
   parseSheetLink,
   clipRanges,
   formatSheetLink,
+  parseVbaLink,
+  formatVbaLink,
+  LineRange,
 } from "../../domain/spreadsheet";
 import { XlsxDocument } from "../../infrastructure/spreadsheet/xlsx-document";
 import { SpreadsheetHistory } from "./spreadsheet-history";
@@ -21,7 +24,7 @@ import { FormulaBar, FormulaBarDelegate } from "./formula-bar";
 import { SpreadsheetTabs, SpreadsheetTabsDelegate } from "./spreadsheet-tabs";
 import { SpreadsheetGrid, SpreadsheetGridDelegate } from "./spreadsheet-grid";
 import { SpreadsheetToolbar, SpreadsheetToolbarDelegate } from "./spreadsheet-toolbar";
-import { VbaPanel } from "./vba-panel";
+import { VbaPanel, VbaPanelDelegate } from "./vba-panel";
 import { subpathFromState } from "../../domain/links/link-text";
 import { copyDeepLink } from "../common/copy-link";
 import { TextPromptModal } from "../common/text-prompt-modal";
@@ -30,7 +33,12 @@ export const VIEW_TYPE_SHEET = "spreadsheet-editor-view";
 
 export class SpreadsheetView
   extends FileView
-  implements FormulaBarDelegate, SpreadsheetTabsDelegate, SpreadsheetGridDelegate, SpreadsheetToolbarDelegate
+  implements
+    FormulaBarDelegate,
+    SpreadsheetTabsDelegate,
+    SpreadsheetGridDelegate,
+    SpreadsheetToolbarDelegate,
+    VbaPanelDelegate
 {
   allowNoFile = false;
   workbook: WorkbookData | null = null;
@@ -157,7 +165,8 @@ export class SpreadsheetView
     if (!this.workbook) return;
     const target = parseSheetLink(subpath, this.workbook.sheets.map((s) => s.name));
     if (!target) {
-      new Notice(`No sheet or cell range matches "${subpath}" in ${this.file?.name ?? "this file"}.`);
+      if (this.openVbaSubpath(subpath)) return;
+      new Notice(`No sheet, cell range or VBA module matches "${subpath}" in ${this.file?.name ?? "this file"}.`);
       return;
     }
 
@@ -167,6 +176,9 @@ export class SpreadsheetView
     if (target.sheetIndex !== null && target.sheetIndex !== this.workbook.activeSheetIndex) {
       this.onSelectSheet(target.sheetIndex);
     }
+
+    // The panel covers part of the grid, so it could hide the linked cells.
+    this.onToggleVbaPanel(false);
 
     const sheet = this.currentSheet;
     const ranges = clipRanges(target.ranges, sheet.rowCount, sheet.colCount);
@@ -178,6 +190,25 @@ export class SpreadsheetView
     if (this.app.workspace.getActiveViewOfType(SpreadsheetView) === this) {
       this.gridContainerEl?.focus({ preventScroll: true });
     }
+  }
+
+  /** Show "Module.bas#5:10,12:14" in the Macros panel. Returns false if it is not such a link. */
+  private openVbaSubpath(subpath: string): boolean {
+    const target = parseVbaLink(subpath, this.xlsxDoc?.getVbaProject()?.modules ?? []);
+    if (!target) return false;
+    this.onToggleVbaPanel(true);
+    if (!this.vbaPanel.showLines(target.moduleIndex, target.lines)) {
+      new Notice("Some linked lines are past the end of the module.");
+    }
+    return true;
+  }
+
+  onCloseVbaPanel(): void {
+    this.onToggleVbaPanel(false);
+  }
+
+  onCopyVbaLink(module: VbaModule, lines: LineRange[]): void {
+    if (this.file) void copyDeepLink(this.app, this.file, formatVbaLink(module, lines));
   }
 
   async onCopySelectionLink(): Promise<void> {
@@ -198,11 +229,11 @@ export class SpreadsheetView
     this.formulaBarEl = this.contentEl.createDiv({ cls: "sheet-formula-bar" });
     this.formulaBar.build(this.formulaBarEl, this);
 
-    // 3. Grid + tabs, with the Macros drawer on the right
-    const bodyEl = this.contentEl.createDiv({ cls: "sheet-body" });
-    const mainEl = bodyEl.createDiv({ cls: "sheet-main" });
+    // 3. Grid, with the Macros panel laid over its right side
+    const mainEl = this.contentEl.createDiv({ cls: "sheet-main" });
+    const gridWrapEl = mainEl.createDiv({ cls: "sheet-grid-wrap" });
 
-    this.gridContainerEl = mainEl.createDiv({ cls: "sheet-grid-container" });
+    this.gridContainerEl = gridWrapEl.createDiv({ cls: "sheet-grid-container" });
     this.renderGrid();
 
     // 4. Bottom Tab Bar
@@ -211,7 +242,7 @@ export class SpreadsheetView
 
     // 5. Macros panel (read-only; hidden until toggled)
     this.vbaPanel.destroy();
-    this.vbaPanel.mount(bodyEl, () => this.onToggleVbaPanel(false));
+    this.vbaPanel.mount(gridWrapEl, this);
     this.vbaPanel.setProject(this.xlsxDoc?.getVbaProject() ?? null, this.macroEnabled);
     this.vbaPanel.toggle(false);
     this.toolbar.updateVbaChip(false);

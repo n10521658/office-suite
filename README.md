@@ -114,7 +114,7 @@ Macro-enabled workbooks are read and written natively — no Excel install requi
 
 | Category | Supported Features |
 | :--- | :--- |
-| **Macros Panel** | A collapsible right-hand drawer listing every VBA module grouped by type (Standard / Class / Sheet & ThisWorkbook / Forms), with the module source rendered read-only with line numbers |
+| **Macros Panel** | A resizable panel over the right side of the grid listing every VBA module grouped by type (Standard / Class / Sheet & ThisWorkbook / Forms), with the module source rendered read-only with line numbers |
 | **Read, Never Run** | Macro code is parsed from the workbook's `vbaProject.bin` and displayed only. Office Suite never executes VBA, never evaluates macro code, and offers no "run" action |
 | **Macro Preservation** | Saving keeps `xl/vbaProject.bin`, its content type, its workbook relationship, defined names, calc settings, pivot caches and every other part of the package intact; adding a sheet to an `.xlsm` writes a valid package |
 | **Copy Source** | Copy the selected module's source to the clipboard (useful for review or audit) |
@@ -228,13 +228,14 @@ Clicking one of these links opens the file at that place. Matching ignores case.
 | `[[book.xlsx#Sheet1]]` | A sheet |
 | `[[book.xlsx#Sheet1#A1:B2,C3:D4]]` | A sheet with those cells selected. Single cells (`C3`), columns (`A:C`) and rows (`3:5`) also work |
 | `[[data.csv#A1:B2]]` | Cells without naming a sheet (also works for `.xlsx`) |
+| `[[book.xlsm#Module1.bas]]`, `[[book.xlsm#Module1.bas#5:10,12:14]]` | A VBA module, with those lines highlighted. Use the line numbers shown in the Macros panel, which count the `Attribute` lines that Excel's editor hides. The extension is required, since modules can share a sheet's name; `.bas`, `.cls` and `.frm` all work |
 | `[[report.docx#Heading]]`, `[[report.docx#Heading#Subheading]]` | A heading, or a paragraph with exactly that text |
 | `[[report.docx#text=some words]]` | The first place that text appears |
 | `[[report.docx#p=12]]` | The 12th non-empty paragraph, counting headings, list items and table cells |
 | `[[deck.pptx#slide=3]]`, `[[deck.pptx#Slide title]]` | A slide |
 | `[[deck.pptx#slide=3#Title 1]]` | A shape on a slide, by its name in PowerPoint's Selection Pane |
 
-To create a link, run **Spreadsheet: Copy deep link to selected cells**, **Word: Copy deep link to selection** or **Powerpoint: Copy deep link to current slide** from the command palette. In links, write `|` in a sheet name as `%7C`.
+To create a link, run **Spreadsheet: Copy deep link to selected cells**, **Word: Copy deep link to selection** or **Powerpoint: Copy deep link to current slide** from the command palette. For VBA, click line numbers in the Macros panel (Shift to extend, Ctrl/Cmd to add) and press **Copy link**. In links, write `|` in a sheet name as `%7C`.
 
 ---
 

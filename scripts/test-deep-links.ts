@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { docxSchema, parseDocxLink, formatDocxLink } from "../src/domain/docx";
 import { PptxSlide, parseSlideLink } from "../src/domain/pptx";
-import { clipRanges, formatSheetLink, parseCellRanges, parseSheetLink } from "../src/domain/spreadsheet";
+import { clipRanges, formatSheetLink, parseCellRanges, parseSheetLink, parseVbaLink, formatVbaLink, VbaModule } from "../src/domain/spreadsheet";
 import { subpathFromState } from "../src/domain/links/link-text";
 
 const range = (startRow: number, startCol: number, endRow: number, endCol: number) => ({
@@ -32,6 +32,28 @@ function testSheets(): void {
   names.forEach((name, i) => {
     assert.equal(parseSheetLink(formatSheetLink(name, ranges).slice(1), names)?.sheetIndex, i, name);
   });
+}
+
+function testVba(): void {
+  const module = (name: string, type: string) => ({ name, type, code: "", lineCount: 0 }) as unknown as VbaModule;
+  const modules = [module("b101_Close", "standard"), module("Sheet1", "document"), module("Form", "form")];
+  assert.deepEqual(parseVbaLink("B101_close.bas#1:2,5,9:7", modules), {
+    moduleIndex: 0,
+    lines: [{ start: 1, end: 2 }, { start: 5, end: 5 }, { start: 7, end: 9 }],
+  });
+  assert.deepEqual(parseVbaLink("Sheet1.bas", modules), { moduleIndex: 1, lines: [] });
+  for (const bad of ["Sheet1#3:5", "Sheet1.cls#0", "Sheet1.cls#A1", "Sheet1.cls#", "None.bas#1"]) {
+    assert.equal(parseVbaLink(bad, modules), null, bad);
+  }
+  // A worksheet and its module share a name; only the extension selects the module.
+  assert.equal(parseSheetLink("Sheet1#3:5", ["Sheet1"])?.sheetIndex, 0);
+  assert.equal(parseSheetLink("Sheet1.cls#3:5", ["Sheet1"]), null);
+  modules.forEach((m, i) => {
+    const link = formatVbaLink(m, [{ start: 3, end: 5 }, { start: 8, end: 8 }]);
+    assert.ok(link.endsWith("#3:5,8"));
+    assert.equal(parseVbaLink(link.slice(1), modules)?.moduleIndex, i);
+  });
+  assert.equal(formatVbaLink(modules[1], []), "#Sheet1.cls");
 }
 
 function testDocx(): void {
@@ -98,6 +120,7 @@ export function runDeepLinkTestSuite(): void {
   assert.equal(subpathFromState({ subpath: "#Sheet1#A1" }), "Sheet1#A1");
   assert.equal(subpathFromState({ focus: true }), null);
   testSheets();
+  testVba();
   testDocx();
   testSlides();
   console.log("✓ Deep links resolve in spreadsheets, Word documents and presentations");

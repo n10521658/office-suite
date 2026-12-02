@@ -9,3 +9,4 @@ export * from "./services/xlsx-service";
 export * from "./services/xlsx-style-service";
 export * from "./services/vba-project";
 export * from "./services/sheet-link";
+export * from "./services/vba-link";

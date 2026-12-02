@@ -988,12 +988,13 @@
   border-top-color: #569cd6;
 }
 
-/* --- VBA Macros drawer (read-only) --- */
-.sheet-body {
+/* --- VBA Macros panel (read-only), laid over the grid --- */
+.sheet-grid-wrap {
   flex: 1;
   min-height: 0;
+  position: relative;
   display: flex;
-  align-items: stretch;
+  flex-direction: column;
   overflow: hidden;
 }
 
@@ -1007,10 +1008,14 @@
 }
 
 .sheet-vba-panel {
-  flex: 0 0 auto;
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  z-index: 40; /* above the grid's sticky headers */
   width: 340px;
-  min-width: 240px;
-  max-width: 45%;
+  max-width: 100%;
+  box-shadow: var(--shadow-l);
   display: flex;
   flex-direction: column;
   min-height: 0;
@@ -1021,6 +1026,36 @@
 }
 
 .sheet-vba-panel.is-hidden {
+  display: none;
+}
+
+.sheet-vba-resizer,
+.sheet-vba-list-resizer {
+  touch-action: none;
+}
+
+.sheet-vba-resizer {
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  left: 0;
+  width: 6px;
+  cursor: ew-resize;
+}
+
+.sheet-vba-list-resizer {
+  flex: 0 0 6px;
+  cursor: ns-resize;
+}
+
+.sheet-vba-resizer:hover,
+.sheet-vba-resizer:active,
+.sheet-vba-list-resizer:hover,
+.sheet-vba-list-resizer:active {
+  background: var(--interactive-accent);
+}
+
+.sheet-vba-list.is-hidden + .sheet-vba-error + .sheet-vba-empty + .sheet-vba-list-resizer {
   display: none;
 }
 
@@ -1205,6 +1240,11 @@
 
 .sheet-vba-code-line {
   display: block;
+  min-width: max-content;
+}
+
+.sheet-vba-code-line.is-selected {
+  background: var(--text-highlight-bg);
 }
 
 .sheet-vba-ln {
@@ -1214,6 +1254,7 @@
   text-align: right;
   color: var(--text-faint);
   user-select: none;
+  cursor: pointer;
 }
 
 .sheet-vba-src {
