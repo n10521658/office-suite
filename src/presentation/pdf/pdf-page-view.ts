@@ -45,6 +45,7 @@ export interface PdfPageViewDelegate {
   ): void;
   getPageView?(pageIndex: number): PdfPageView | undefined;
   isPinching?(): boolean;
+  isReadOnly?(): boolean;
   onDrawingStrokeStarted?(): void;
   onUndo?(): void;
   onRedo?(): void;
@@ -1717,6 +1718,7 @@ export class PdfPageView {
     }
 
     // 1. Dragging an existing annotation
+    if (this.dragState && this.delegate?.isReadOnly?.()) return;
     if (this.dragState && this.coordinateTransformer) {
       const dx = sx - this.dragState.startScreen.x;
       const dy = sy - this.dragState.startScreen.y;
@@ -2328,6 +2330,9 @@ export class PdfPageView {
           return;
         }
       }
+
+      // The remaining shortcuts all edit annotations.
+      if (this.delegate?.isReadOnly?.()) return;
 
       // 2. Arrow keys nudge selected text box (when not editing text)
       if (["ArrowUp", "ArrowDown", "ArrowLeft", "ArrowRight"].includes(e.key) && this.selectedAnnotId) {

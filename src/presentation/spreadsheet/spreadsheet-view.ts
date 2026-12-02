@@ -27,6 +27,7 @@ import { SpreadsheetToolbar, SpreadsheetToolbarDelegate } from "./spreadsheet-to
 import { VbaPanel, VbaPanelDelegate } from "./vba-panel";
 import { subpathFromState } from "../../domain/links/link-text";
 import { copyDeepLink } from "../common/copy-link";
+import type OfficeSuitePlugin from "../../main";
 import { TextPromptModal } from "../common/text-prompt-modal";
 
 export const VIEW_TYPE_SHEET = "spreadsheet-editor-view";
@@ -62,8 +63,20 @@ export class SpreadsheetView
   private bottomTabBarEl: HTMLElement | null = null;
   private saveTimer: number | null = null;
 
-  constructor(leaf: WorkspaceLeaf) {
+  constructor(leaf: WorkspaceLeaf, private plugin?: OfficeSuitePlugin) {
     super(leaf);
+  }
+
+  private get readOnly(): boolean {
+    return this.plugin?.settings.readOnly ?? false;
+  }
+
+  applyReadOnly(): void {
+    this.contentEl.toggleClass("office-read-only", this.readOnly);
+    this.grid.readOnly = this.readOnly;
+    this.formulaBar.setReadOnly(this.readOnly);
+    if (this.readOnly) this.toolbar.saveIndicatorEl?.setText("Read-only");
+    else this.toolbar.updateSaveStatus(this.dirty);
   }
 
   getViewType(): string {
@@ -116,6 +129,7 @@ export class SpreadsheetView
     status.remove();
     this.buildUI();
     this.setTheme(this.paperTheme);
+    this.applyReadOnly();
     window.addEventListener("blur", this.onWindowBlur);
     this.history.push(this.workbook);
   }
@@ -272,6 +286,7 @@ export class SpreadsheetView
   }
 
   onFormulaInput(val: string): void {
+    if (this.readOnly) return;
     const sheet = this.currentSheet;
     const key = cellKey(this.grid.activeCell.row, this.grid.activeCell.col);
     if (!sheet.cells[key]) sheet.cells[key] = {};
@@ -309,6 +324,7 @@ export class SpreadsheetView
   }
 
   onRenameSheet(index: number, currentName: string): void {
+    if (this.readOnly) return;
     if (!this.workbook || !this.workbook.sheets[index]) return;
     new TextPromptModal(this.app, "Rename Sheet", currentName, (newName) => {
       if (newName && newName.trim() && this.workbook && this.workbook.sheets[index]) {
@@ -320,6 +336,7 @@ export class SpreadsheetView
   }
 
   onAddSheet(): void {
+    if (this.readOnly) return;
     if (!this.workbook) return;
     const newIdx = this.workbook.sheets.length + 1;
     this.workbook.sheets.push({
@@ -346,6 +363,7 @@ export class SpreadsheetView
   }
 
   onCellEditFinished(row: number, col: number, rawValue: string): void {
+    if (this.readOnly) return;
     const sheet = this.currentSheet;
     const key = cellKey(row, col);
     if (!sheet.cells[key]) sheet.cells[key] = {};
@@ -381,6 +399,7 @@ export class SpreadsheetView
   // --- ACTIONS & TOOLBAR DELEGATE ---
 
   onUndo(): void {
+    if (this.readOnly) return;
     if (!this.workbook) return;
     if (this.history.undo(this.workbook)) {
       this.renderGrid();
@@ -390,6 +409,7 @@ export class SpreadsheetView
   }
 
   onRedo(): void {
+    if (this.readOnly) return;
     if (!this.workbook) return;
     if (this.history.redo(this.workbook)) {
       this.renderGrid();
@@ -403,11 +423,13 @@ export class SpreadsheetView
   }
 
   onAdjustDecimals(delta: number): void {
+    if (this.readOnly) return;
     this.renderGrid();
     this.scheduleSave();
   }
 
   onApplyStyle(style: Partial<CellStyle>): void {
+    if (this.readOnly) return;
     const sheet = this.currentSheet;
     for (const range of this.grid.getSelectedRanges()) {
       for (let r = range.startRow; r <= range.endRow; r++) {
@@ -445,6 +467,7 @@ export class SpreadsheetView
   }
 
   onClear(): void {
+    if (this.readOnly) return;
     const sheet = this.currentSheet;
     for (const range of this.grid.getSelectedRanges()) {
       for (let r = range.startRow; r <= range.endRow; r++) {
@@ -480,6 +503,7 @@ export class SpreadsheetView
   }
 
   async onPaste(): Promise<void> {
+    if (this.readOnly) return;
     try {
       const text = await navigator.clipboard.readText();
       if (!text) return;
@@ -517,6 +541,7 @@ export class SpreadsheetView
   }
 
   onInsertRow(): void {
+    if (this.readOnly) return;
     const sheet = this.currentSheet;
     const targetR = this.grid.activeCell.row + 1;
     const newCells: Record<string, CellData> = {};
@@ -538,6 +563,7 @@ export class SpreadsheetView
   }
 
   onInsertColumn(): void {
+    if (this.readOnly) return;
     const sheet = this.currentSheet;
     const targetC = this.grid.activeCell.col + 1;
     const newCells: Record<string, CellData> = {};
@@ -559,6 +585,7 @@ export class SpreadsheetView
   }
 
   onDeleteRow(): void {
+    if (this.readOnly) return;
     const sheet = this.currentSheet;
     const targetR = this.grid.activeCell.row;
     const newCells: Record<string, CellData> = {};
@@ -581,6 +608,7 @@ export class SpreadsheetView
   }
 
   onDeleteColumn(): void {
+    if (this.readOnly) return;
     const sheet = this.currentSheet;
     const targetC = this.grid.activeCell.col;
     const newCells: Record<string, CellData> = {};
@@ -603,6 +631,7 @@ export class SpreadsheetView
   }
 
   onInsertFunction(fn: string): void {
+    if (this.readOnly) return;
     const sheet = this.currentSheet;
     const key = cellKey(this.grid.activeCell.row, this.grid.activeCell.col);
     if (!sheet.cells[key]) sheet.cells[key] = {};
@@ -669,7 +698,7 @@ export class SpreadsheetView
   }
 
   private async saveNow(): Promise<void> {
-    if (!this.workbook || !this.file) return;
+    if (this.readOnly || !this.workbook || !this.file) return;
     try {
       if (this.isCsv) {
         const csvText = serializeCSV(this.workbook, this.file.extension === "tsv" ? "\t" : ",");
@@ -686,6 +715,10 @@ export class SpreadsheetView
     } finally {
       this.toolbar.updateSaveStatus(this.dirty);
     }
+  }
+
+  async flushSave(): Promise<void> {
+    await this.requestSave();
   }
 
   async requestSave(): Promise<void> {

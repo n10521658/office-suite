@@ -25,6 +25,7 @@ export class PptxStage {
 
   private selectedElementId: string | null = null;
   private isEditingText = false;
+  public readOnly = false;
 
   private stageInnerEl: HTMLElement | null = null;
   private currentSlideEl: HTMLElement | null = null;
@@ -246,6 +247,7 @@ export class PptxStage {
     slideIndex: number,
     elementId: string
   ): void {
+    if (this.readOnly) return;
     let textWrapper = elNode.querySelector(".office-pptx-text-content") as HTMLElement;
     if (!textWrapper) {
       textWrapper = document.createElement("div");

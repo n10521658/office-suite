@@ -1,6 +1,8 @@
 import { Notice } from "obsidian";
 import { LineRange, VbaModule, VbaModuleType, VbaProject } from "../../domain/spreadsheet";
 
+import { scrollToCenter } from "../common/scroll";
+
 /**
  * Collapsible "Macros" drawer of the spreadsheet view.
  *
@@ -175,9 +177,12 @@ export class VbaPanel {
       .filter((r) => r.start <= this.lineEls.length)
       .map((r) => ({ start: r.start, end: Math.min(r.end, this.lineEls.length) }));
     this.highlightLines();
-    this.listEl?.querySelector(".is-active")?.scrollIntoView({ block: "nearest" });
+    scrollToCenter(this.listEl, this.listEl?.querySelector(".is-active"));
     const first = this.selectedLines[0];
-    if (first) this.lineEls[first.start - 1].scrollIntoView({ block: "center" });
+    if (first) {
+      const number = this.lineEls[first.start - 1].querySelector(".sheet-vba-ln");
+      scrollToCenter(this.codeEl?.parentElement, number);
+    }
     return lines.every((r) => r.end <= this.lineEls.length);
   }
 

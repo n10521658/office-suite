@@ -16,11 +16,11 @@ export default class OfficeSuitePlugin extends Plugin {
     this.addSettingTab(new OfficeSuiteSettingTab(this.app, this));
 
     // 1. Docx Editor View
-    this.registerView(VIEW_TYPE_DOCX, (leaf: WorkspaceLeaf) => new DocxView(leaf));
+    this.registerView(VIEW_TYPE_DOCX, (leaf: WorkspaceLeaf) => new DocxView(leaf, this));
     this.registerExtensions(["docx"], VIEW_TYPE_DOCX);
 
     // 2. Spreadsheet View (XLSX, XLSM, CSV, TSV)
-    this.registerView(VIEW_TYPE_SHEET, (leaf: WorkspaceLeaf) => new SpreadsheetView(leaf));
+    this.registerView(VIEW_TYPE_SHEET, (leaf: WorkspaceLeaf) => new SpreadsheetView(leaf, this));
     this.registerExtensions(["xlsx"], VIEW_TYPE_SHEET);
     this.registerExtensions(["xlsm"], VIEW_TYPE_SHEET);
     this.registerExtensions(["csv", "tsv"], VIEW_TYPE_SHEET);
@@ -307,6 +307,27 @@ export default class OfficeSuitePlugin extends Plugin {
 
   async saveSettings(): Promise<void> {
     await this.saveData(this.settings);
+  }
+
+  /** Switch read-only mode for open and future views, saving pending edits before locking. */
+  async setReadOnly(readOnly: boolean): Promise<void> {
+    const views: Array<DocxView | SpreadsheetView | PdfView | PptxView> = [];
+    this.app.workspace.iterateAllLeaves(({ view }) => {
+      if (
+        view instanceof DocxView ||
+        view instanceof SpreadsheetView ||
+        view instanceof PdfView ||
+        view instanceof PptxView
+      ) {
+        views.push(view);
+      }
+    });
+    if (readOnly) {
+      for (const view of views) await view.flushSave();
+    }
+    this.settings.readOnly = readOnly;
+    for (const view of views) view.applyReadOnly();
+    await this.saveSettings();
   }
 
   onColorSchemeChanged(listener: () => void): () => void {

@@ -120,35 +120,35 @@ export class PptxToolbar {
 
     // Slide CRUD Buttons
     this.addSlideBtn = leftGroup.createEl("button", {
-      cls: "office-pptx-toolbar-btn",
+      cls: "office-pptx-toolbar-btn office-edit-only",
       attr: { title: "New slide" },
     });
     setIcon(this.addSlideBtn, "plus");
     this.addSlideBtn.onclick = () => this.delegate?.onAddSlide();
 
     this.dupSlideBtn = leftGroup.createEl("button", {
-      cls: "office-pptx-toolbar-btn",
+      cls: "office-pptx-toolbar-btn office-edit-only",
       attr: { title: "Duplicate current slide" },
     });
     setIcon(this.dupSlideBtn, "copy");
     this.dupSlideBtn.onclick = () => this.delegate?.onDuplicateSlide();
 
     this.delSlideBtn = leftGroup.createEl("button", {
-      cls: "office-pptx-toolbar-btn mod-danger",
+      cls: "office-pptx-toolbar-btn office-edit-only mod-danger",
       attr: { title: "Delete current slide" },
     });
     setIcon(this.delSlideBtn, "trash-2");
     this.delSlideBtn.onclick = () => this.delegate?.onDeleteSlide();
 
     this.moveUpBtn = leftGroup.createEl("button", {
-      cls: "office-pptx-toolbar-btn",
+      cls: "office-pptx-toolbar-btn office-edit-only",
       attr: { title: "Move slide up" },
     });
     setIcon(this.moveUpBtn, "arrow-up");
     this.moveUpBtn.onclick = () => this.delegate?.onMoveSlideUp();
 
     this.moveDownBtn = leftGroup.createEl("button", {
-      cls: "office-pptx-toolbar-btn",
+      cls: "office-pptx-toolbar-btn office-edit-only",
       attr: { title: "Move slide down" },
     });
     setIcon(this.moveDownBtn, "arrow-down");
@@ -159,7 +159,7 @@ export class PptxToolbar {
 
     // Insert Text Box
     this.addTextBtn = centerGroup.createEl("button", {
-      cls: "office-pptx-toolbar-btn",
+      cls: "office-pptx-toolbar-btn office-edit-only",
       attr: { title: "Insert text box" },
     });
     setIcon(this.addTextBtn, "type");
@@ -167,7 +167,7 @@ export class PptxToolbar {
 
     // Insert Shape
     this.addShapeBtn = centerGroup.createEl("button", {
-      cls: "office-pptx-toolbar-btn",
+      cls: "office-pptx-toolbar-btn office-edit-only",
       attr: { title: "Insert vector shape" },
     });
     setIcon(this.addShapeBtn, "square");
@@ -175,7 +175,7 @@ export class PptxToolbar {
 
     // Delete Element
     this.delElementBtn = centerGroup.createEl("button", {
-      cls: "office-pptx-toolbar-btn",
+      cls: "office-pptx-toolbar-btn office-edit-only",
       attr: { title: "Delete selected element" },
     });
     setIcon(this.delElementBtn, "trash");
@@ -369,7 +369,7 @@ export class PptxToolbar {
     }
   }
 
-  setSaveStatus(status: "saved" | "saving" | "unsaved" | "error"): void {
+  setSaveStatus(status: "saved" | "saving" | "unsaved" | "error" | "readonly"): void {
     if (!this.saveStatusEl) return;
     this.saveStatusEl.className = `office-pptx-save-status is-${status}`;
     const iconSpan = this.saveStatusEl.querySelector(".office-pptx-save-icon") as HTMLElement;
@@ -384,6 +384,9 @@ export class PptxToolbar {
     } else if (status === "unsaved") {
       if (iconSpan) setIcon(iconSpan, "disc");
       if (labelSpan) labelSpan.textContent = "Unsaved";
+    } else if (status === "readonly") {
+      if (iconSpan) setIcon(iconSpan, "lock");
+      if (labelSpan) labelSpan.textContent = "Read-only";
     } else if (status === "error") {
       if (iconSpan) setIcon(iconSpan, "alert-circle");
       if (labelSpan) labelSpan.textContent = "Save error";

@@ -8,6 +8,8 @@ import {
   evaluateSheetFormulas,
 } from "../../domain/spreadsheet";
 
+import { scrollToCenter } from "../common/scroll";
+
 export interface SpreadsheetGridDelegate {
   onSelectionChange(activeCoord: CellCoord, range: CellRange): void;
   onCellEditFinished(row: number, col: number, rawValue: string): void;
@@ -31,6 +33,7 @@ export class SpreadsheetGrid {
   private extraRanges: CellRange[] = [];
   public isSelecting = false;
   public isEditing = false;
+  public readOnly = false;
 
   render(container: HTMLElement, sheet: SheetData, delegate: SpreadsheetGridDelegate): void {
     this.container = container;
@@ -197,9 +200,10 @@ export class SpreadsheetGrid {
     this.selectionRange = { ...first };
     this.extraRanges = rest;
     this.updateSelectionHighlights();
-    this.tableEl
-      ?.querySelector(`td[data-row="${first.startRow}"][data-col="${first.startCol}"]`)
-      ?.scrollIntoView({ block: "center", inline: "center" });
+    scrollToCenter(
+      this.container,
+      this.tableEl?.querySelector(`td[data-row="${first.startRow}"][data-col="${first.startCol}"]`)
+    );
   }
 
   clearExtraRanges(): void {
@@ -251,6 +255,7 @@ export class SpreadsheetGrid {
     delegate: SpreadsheetGridDelegate,
     initialChar?: string
   ): void {
+    if (this.readOnly) return;
     this.isEditing = true;
     const key = cellKey(row, col);
     const cell = sheet.cells[key];
@@ -382,6 +387,7 @@ export class SpreadsheetGrid {
     delegate: SpreadsheetGridDelegate
   ): void {
     resizer.onmousedown = (e) => {
+      if (this.readOnly) return;
       e.preventDefault();
       e.stopPropagation();
       const startX = e.clientX;
@@ -411,6 +417,7 @@ export class SpreadsheetGrid {
     delegate: SpreadsheetGridDelegate
   ): void {
     resizer.onmousedown = (e) => {
+      if (this.readOnly) return;
       e.preventDefault();
       e.stopPropagation();
       const startY = e.clientY;

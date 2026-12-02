@@ -1244,7 +1244,7 @@
 }
 
 .sheet-vba-code-line.is-selected {
-  background: var(--text-highlight-bg);
+  background: rgba(255, 200, 0, 0.28);
 }
 
 .sheet-vba-ln {
@@ -5647,4 +5647,22 @@ body.is-grabbing .pdf-pages-scroll-area {
   background-color: transparent !important;
 }
 
+/* --- Read-only mode --- */
+.docx-link-target {
+  background: rgba(255, 200, 0, 0.4);
+}
 
+.office-read-only .office-edit-only,
+.office-read-only .docx-editor-toolbar > :not(.docx-toolbar-right),
+.office-read-only .sheet-add-tab-btn,
+.office-read-only .sheet-col-resizer,
+.office-read-only .sheet-row-resizer,
+.office-read-only .docx-image-toolbar,
+.office-read-only .docx-image-resize-handle {
+  display: none !important;
+}
+
+.office-read-only .pdf-annot-freetext-box,
+.office-read-only .pdf-annot-freetext-box * {
+  pointer-events: none !important;
+}

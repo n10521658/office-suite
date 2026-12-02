@@ -31,6 +31,16 @@ export class OfficeSuiteSettingTab extends PluginSettingTab {
     containerEl.empty();
     containerEl.addClass("office-suite-settings-root");
 
+    new Setting(containerEl)
+      .setName("Read-only mode")
+      .setDesc(
+        "Open Word, Excel, CSV, PowerPoint and PDF files for viewing only. Unsaved changes are saved when you turn this on. Exporting to Markdown notes still works."
+      )
+      .addToggle((toggle) => {
+        toggle.setValue(this.plugin.settings.readOnly);
+        toggle.onChange((value) => this.plugin.setReadOnly(value));
+      });
+
     // ==================== Section 1: PDF Color Schemes ====================
     new Setting(containerEl).setName("PDF color schemes").setHeading();
 

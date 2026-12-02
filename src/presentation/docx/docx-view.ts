@@ -1,6 +1,6 @@
 import { FileView, TFile, WorkspaceLeaf, Notice } from "obsidian";
 import { EditorState, Transaction, Selection, TextSelection } from "prosemirror-state";
-import { EditorView } from "prosemirror-view";
+import { Decoration, DecorationSet, EditorView } from "prosemirror-view";
 import { history, undo, redo } from "prosemirror-history";
 import { keymap } from "prosemirror-keymap";
 import { baseKeymap, toggleMark } from "prosemirror-commands";
@@ -9,7 +9,9 @@ import { inputRules, wrappingInputRule, textblockTypeInputRule } from "prosemirr
 import { docxSchema as schema, docxToProseMirrorDoc, proseMirrorDocToDocxBody, parseDocxLink, formatDocxLink } from "../../domain/docx";
 import { DocxDocument } from "../../infrastructure/docx/docx-document";
 import { subpathFromState } from "../../domain/links/link-text";
+import { scrollToCenter } from "../common/scroll";
 import { copyDeepLink } from "../common/copy-link";
+import type OfficeSuitePlugin from "../../main";
 import { DocxToolbar, DocxToolbarDelegate } from "./docx-toolbar";
 import { DocxCommands } from "./docx-commands";
 import { DocxImageView, IMAGE_MEASURED_META } from "./docx-image-view";
@@ -44,8 +46,18 @@ export class DocxView extends FileView implements DocxToolbarDelegate {
   private toolbar = new DocxToolbar();
   private saveTimer: number | null = null;
 
-  constructor(leaf: WorkspaceLeaf) {
+  constructor(leaf: WorkspaceLeaf, private plugin?: OfficeSuitePlugin) {
     super(leaf);
+  }
+
+  private get readOnly(): boolean {
+    return this.plugin?.settings.readOnly ?? false;
+  }
+
+  applyReadOnly(): void {
+    this.contentEl.toggleClass("office-read-only", this.readOnly);
+    this.editorView?.setProps({ editable: () => !this.readOnly, decorations: undefined });
+    this.updateToolbarStatus();
   }
 
   getViewType(): string {
@@ -123,6 +135,7 @@ export class DocxView extends FileView implements DocxToolbarDelegate {
       },
       dispatchTransaction: (tr: Transaction) => {
         if (!this.editorView) return;
+        if (this.readOnly && tr.docChanged && !tr.getMeta(IMAGE_MEASURED_META)) return;
         const newState = this.editorView.state.apply(tr);
         this.editorView.updateState(newState);
         if (tr.docChanged && !tr.getMeta(IMAGE_MEASURED_META)) this.scheduleSave();
@@ -134,6 +147,7 @@ export class DocxView extends FileView implements DocxToolbarDelegate {
           return false;
         },
         paste: (view, event) => {
+          if (this.readOnly) return false;
           const files = event.clipboardData?.files;
           if (files && files.length > 0) {
             for (let i = 0; i < files.length; i++) {
@@ -148,6 +162,7 @@ export class DocxView extends FileView implements DocxToolbarDelegate {
           return false;
         },
         drop: (view, event) => {
+          if (this.readOnly) return false;
           const files = event.dataTransfer?.files;
           if (files && files.length > 0) {
             for (let i = 0; i < files.length; i++) {
@@ -175,6 +190,7 @@ export class DocxView extends FileView implements DocxToolbarDelegate {
     window.addEventListener("blur", this.onWindowBlur);
     this.toolbar.build(this.toolbarEl, this.editorView, this);
     this.setPaperTheme(this.paperTheme);
+    this.applyReadOnly();
 
     // Trigger initial render of pagination decorations after DOM paints
     window.setTimeout(() => {
@@ -203,8 +219,13 @@ export class DocxView extends FileView implements DocxToolbarDelegate {
     view.dispatch(view.state.tr.setSelection(TextSelection.create(view.state.doc, target.from, target.to)));
     // ProseMirror only draws the selection while the editor has focus.
     if (this.app.workspace.getActiveViewOfType(DocxView) === this) view.focus();
+    if (this.readOnly) {
+      // A non-editable editor does not keep its selection drawn, so mark the target instead.
+      const mark = Decoration.inline(target.from, target.to, { class: "docx-link-target" });
+      view.setProps({ decorations: (state) => DecorationSet.create(state.doc, [mark]) });
+    }
     const blockEl = view.nodeDOM(target.blockPos);
-    if (blockEl instanceof HTMLElement) blockEl.scrollIntoView({ block: "center" });
+    if (blockEl instanceof HTMLElement) scrollToCenter(this.editorHostEl, blockEl);
   }
 
   async onCopySelectionLink(): Promise<void> {
@@ -253,7 +274,7 @@ export class DocxView extends FileView implements DocxToolbarDelegate {
   }
 
   private async saveNow(): Promise<void> {
-    if (!this.editorView || !this.docxDoc || !this.file) return;
+    if (this.readOnly || !this.editorView || !this.docxDoc || !this.file) return;
     try {
       const bodyChildren = proseMirrorDocToDocxBody(this.docxDoc, this.editorView.state.doc);
       const bytes = await this.docxDoc.save(bodyChildren);
@@ -273,7 +294,15 @@ export class DocxView extends FileView implements DocxToolbarDelegate {
     if (this.dirty) await this.saveNow();
   }
 
+  async flushSave(): Promise<void> {
+    await this.requestSave();
+  }
+
   private updateToolbarStatus(): void {
+    if (this.readOnly) {
+      this.toolbar.saveIndicatorEl?.setText("Read-only");
+      return;
+    }
     this.toolbar.updateSaveStatus(this.dirty);
   }
 }

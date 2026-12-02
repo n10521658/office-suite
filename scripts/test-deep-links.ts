@@ -2,6 +2,7 @@ import assert from "node:assert/strict";
 import { docxSchema, parseDocxLink, formatDocxLink } from "../src/domain/docx";
 import { PptxSlide, parseSlideLink } from "../src/domain/pptx";
 import { clipRanges, formatSheetLink, parseCellRanges, parseSheetLink, parseVbaLink, formatVbaLink, VbaModule } from "../src/domain/spreadsheet";
+import { normalizeSettings } from "../src/settings/office-settings";
 import { subpathFromState } from "../src/domain/links/link-text";
 
 const range = (startRow: number, startCol: number, endRow: number, endCol: number) => ({
@@ -119,6 +120,8 @@ function testSlides(): void {
 export function runDeepLinkTestSuite(): void {
   assert.equal(subpathFromState({ subpath: "#Sheet1#A1" }), "Sheet1#A1");
   assert.equal(subpathFromState({ focus: true }), null);
+  assert.equal(normalizeSettings({ readOnly: true }).readOnly, true);
+  assert.equal(normalizeSettings({}).readOnly, false);
   testSheets();
   testVba();
   testDocx();

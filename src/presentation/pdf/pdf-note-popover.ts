@@ -29,6 +29,7 @@ export class PdfNotePopover {
   private delegate: PdfNotePopoverDelegate | null = null;
   private colorScheme?: PdfColorSchemeProfile;
   private app: App;
+  readOnly = false;
 
   constructor(app: App) {
     this.app = app;
@@ -58,6 +59,7 @@ export class PdfNotePopover {
 
     const popover = document.createElement("div");
     popover.className = "pdf-note-popover";
+    popover.toggleClass("office-read-only", this.readOnly);
     this.el = popover;
 
     // Header: Type, Author, Date, Close
@@ -131,6 +133,7 @@ export class PdfNotePopover {
         ? annotation.contents
         : "";
     textarea.value = existingUserComment;
+    textarea.readOnly = this.readOnly;
     textarea.oninput = () => {
       if (this.currentAnnotation && this.delegate) {
         const val = textarea.value.trim();
@@ -140,7 +143,7 @@ export class PdfNotePopover {
     };
 
     // Color Swatches from active Scheme
-    const colorRow = body.createDiv({ cls: "pdf-popover-colors" });
+    const colorRow = body.createDiv({ cls: "pdf-popover-colors office-edit-only" });
     const availableColors =
       this.colorScheme?.colors && this.colorScheme.colors.length > 0
         ? this.colorScheme.colors
@@ -198,6 +201,8 @@ export class PdfNotePopover {
       attr: { placeholder: "e.g. Notes/Summary.md" },
     });
 
+    linkInput.readOnly = this.readOnly;
+
     linkInput.onchange = () => {
       const val = linkInput.value.trim();
       if (this.currentAnnotation && this.delegate) {
@@ -217,7 +222,7 @@ export class PdfNotePopover {
       };
     } else {
       const createNoteBtn = linkRow.createEl("button", {
-        cls: "pdf-popover-btn",
+        cls: "pdf-popover-btn office-edit-only",
         text: "Create Note",
       });
       createNoteBtn.onclick = async (e) => {
@@ -227,7 +232,7 @@ export class PdfNotePopover {
     }
 
     // Footer: Delete button
-    const footer = popover.createDiv({ cls: "pdf-popover-footer" });
+    const footer = popover.createDiv({ cls: "pdf-popover-footer office-edit-only" });
     const deleteBtn = footer.createEl("button", {
       cls: "pdf-popover-delete-btn",
       text: "Delete Annotation",

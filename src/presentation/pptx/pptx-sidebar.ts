@@ -43,7 +43,7 @@ export class PptxSidebar {
     });
 
     const addBtn = headerEl.createEl("button", {
-      cls: "office-pptx-sidebar-add-btn office-pptx-thumb-btn",
+      cls: "office-edit-only office-pptx-sidebar-add-btn office-pptx-thumb-btn",
       attr: { title: "Add New Slide" },
     });
     setIcon(addBtn, "plus");
@@ -69,7 +69,7 @@ export class PptxSidebar {
       });
 
       // Quick hover action buttons for slide
-      const actionsEl = cardEl.createDiv({ cls: "office-pptx-thumbnail-actions" });
+      const actionsEl = cardEl.createDiv({ cls: "office-edit-only office-pptx-thumbnail-actions" });
 
       const dupBtn = actionsEl.createEl("button", {
         cls: "office-pptx-thumb-btn",

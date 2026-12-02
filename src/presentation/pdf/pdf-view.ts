@@ -147,6 +147,28 @@ export class PdfView
     );
   }
 
+  isReadOnly(): boolean {
+    return this.plugin?.settings.readOnly ?? false;
+  }
+
+  applyReadOnly(): void {
+    const readOnly = this.isReadOnly();
+    this.contentEl.toggleClass("office-read-only", readOnly);
+    this.selectionBarEl?.toggleClass("office-read-only", readOnly);
+    this.notePopover.hide();
+    this.notePopover.readOnly = readOnly;
+    if (readOnly) {
+      this.toolbar.setActiveTool("hand");
+      this.toolbar.showReadOnly();
+    } else {
+      this.toolbar.updateSaveStatus(this.pdfDoc?.dirty ?? false);
+    }
+  }
+
+  async flushSave(): Promise<void> {
+    await this.requestSave();
+  }
+
   getViewType(): string {
     return VIEW_TYPE_PDF;
   }
@@ -253,6 +275,7 @@ export class PdfView
 
     // Contextual Text Selection Action Bar
     this.buildTextSelectionBar();
+    this.applyReadOnly();
 
     // Render all pages
     await this.renderAllPages();
@@ -494,11 +517,11 @@ export class PdfView
     });
 
     // Quick Color Swatches from active Scheme
-    this.selectionColorsWrap = bar.createDiv({ cls: "pdf-selection-colors" });
+    this.selectionColorsWrap = bar.createDiv({ cls: "pdf-selection-colors office-edit-only" });
     this.renderSelectionBarColors();
 
     // Action 1: Highlight Button
-    const hlBtn = bar.createEl("button", { cls: "pdf-selection-action-btn", text: "Highlight" });
+    const hlBtn = bar.createEl("button", { cls: "pdf-selection-action-btn office-edit-only", text: "Highlight" });
     hlBtn.onclick = () => {
       if (this.selectedTextInfo) {
         const pv = this.pageViews.get(this.selectedTextInfo.pageIndex);
@@ -512,7 +535,7 @@ export class PdfView
     };
 
     // Action 2: Underline Button
-    const ulBtn = bar.createEl("button", { cls: "pdf-selection-action-btn", text: "Underline" });
+    const ulBtn = bar.createEl("button", { cls: "pdf-selection-action-btn office-edit-only", text: "Underline" });
     ulBtn.onclick = () => {
       if (this.selectedTextInfo) {
         const pv = this.pageViews.get(this.selectedTextInfo.pageIndex);
@@ -526,7 +549,7 @@ export class PdfView
     };
 
     // Action 3: Add Sticky Note attached to selection
-    const noteBtn = bar.createEl("button", { cls: "pdf-selection-action-btn", text: "Add Note" });
+    const noteBtn = bar.createEl("button", { cls: "pdf-selection-action-btn office-edit-only", text: "Add Note" });
     noteBtn.onclick = () => {
       if (this.selectedTextInfo) {
         const pv = this.pageViews.get(this.selectedTextInfo.pageIndex);
@@ -984,6 +1007,7 @@ export class PdfView
   }
 
   async onRotatePage(): Promise<void> {
+    if (this.isReadOnly()) return;
     if (!this.pdfDoc) return;
     const pageIndex = this.currentPage - 1;
     this.pdfDoc.rotatePage(pageIndex, 90);
@@ -993,6 +1017,7 @@ export class PdfView
   }
 
   async onDuplicatePage(): Promise<void> {
+    if (this.isReadOnly()) return;
     if (!this.pdfDoc) return;
     const pageIndex = this.currentPage - 1;
     await this.pdfDoc.duplicatePage(pageIndex);
@@ -1002,6 +1027,7 @@ export class PdfView
   }
 
   async onDeletePage(): Promise<void> {
+    if (this.isReadOnly()) return;
     if (!this.pdfDoc) return;
     if (this.pdfDoc.getPageCount() <= 1) {
       new Notice("Cannot delete the only page of a PDF document.");
@@ -1016,6 +1042,7 @@ export class PdfView
   }
 
   async onInsertBlankPage(): Promise<void> {
+    if (this.isReadOnly()) return;
     if (!this.pdfDoc) return;
     const pageIndex = this.currentPage;
     this.pdfDoc.insertBlankPage(pageIndex);
@@ -1073,6 +1100,7 @@ export class PdfView
   }
 
   onUndo(): void {
+    if (this.isReadOnly()) return;
     const action = this.undoStack.pop();
     if (!action || !this.pdfDoc) {
       new Notice("Nothing to undo");
@@ -1110,6 +1138,7 @@ export class PdfView
   }
 
   onRedo(): void {
+    if (this.isReadOnly()) return;
     const action = this.redoStack.pop();
     if (!action || !this.pdfDoc) {
       new Notice("Nothing to redo");
@@ -1330,7 +1359,7 @@ export class PdfView
 
     // 6. Persist to PDF catalog and plugin settings
     if (persist) {
-      if (this.pdfDoc) {
+      if (this.pdfDoc && !this.isReadOnly()) {
         this.pdfDoc.setColorScheme(this.activeColorScheme);
         this.scheduleSave();
       }
@@ -1390,6 +1419,7 @@ export class PdfView
   }
 
   onChangeAnnotationColor(id: string, color: PdfRgbColor): void {
+    if (this.isReadOnly()) return;
     if (!this.pdfDoc) return;
     const annot = this.pdfDoc.getAllAnnotations().find((a) => a.id === id);
     if (!annot) return;
@@ -1428,6 +1458,7 @@ export class PdfView
   }
 
   onDeleteAnnotation(id: string): void {
+    if (this.isReadOnly()) return;
     if (!this.pdfDoc) return;
     const annot = this.pdfDoc.getAnnotation(id);
     if (annot) {
@@ -1452,6 +1483,7 @@ export class PdfView
   }
 
   onAddAnnotation(annotation: PdfAnnotation): void {
+    if (this.isReadOnly()) return;
     if (!this.pdfDoc) return;
     this.pdfDoc.upsertAnnotation(annotation);
     this.pushUndoAction({ type: "add", annotation: cloneAnnotation(annotation) });
@@ -1491,6 +1523,7 @@ export class PdfView
   }
 
   onUpdateAnnotation(annotation: PdfAnnotation): void {
+    if (this.isReadOnly()) return;
     if (!this.pdfDoc) return;
     const prev = this.pdfDoc.getAnnotation(annotation.id);
     if (prev) {
@@ -1587,6 +1620,7 @@ export class PdfView
   // ==================== Persistence & Saving ====================
 
   private scheduleSave(delay = 400): void {
+    if (this.isReadOnly()) return;
     this.toolbar.updateSaveStatus(true);
     if (!this.autoSaveEnabled) return;
     if (this.saveTimer) window.clearTimeout(this.saveTimer);
@@ -1597,7 +1631,7 @@ export class PdfView
   }
 
   private async saveNow(): Promise<void> {
-    if (!this.pdfDoc || !this.file) return;
+    if (this.isReadOnly() || !this.pdfDoc || !this.file) return;
     if (this.isSaving) {
       this.hasPendingSave = true;
       return;

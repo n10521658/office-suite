@@ -53,6 +53,10 @@ export class PptxNotes {
     };
   }
 
+  setReadOnly(readOnly: boolean): void {
+    if (this.textareaEl) this.textareaEl.readOnly = readOnly;
+  }
+
   updateSlide(slide: PptxSlide | undefined): void {
     if (!this.titleEl || !this.textareaEl) return;
 

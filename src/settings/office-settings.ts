@@ -12,6 +12,8 @@ import {
 } from "../domain/pdf";
 
 export interface OfficeSuiteSettings {
+  /** When on, Office Suite never changes the Office, CSV or PDF files it opens. */
+  readOnly: boolean;
   pdfAutoSave: boolean;
   pdfDefaultProfileId: string;
   pdfProfiles: PdfColorSchemeProfile[];
@@ -23,6 +25,7 @@ export interface OfficeSuiteSettings {
 }
 
 export const DEFAULT_OFFICE_SETTINGS: OfficeSuiteSettings = {
+  readOnly: false,
   pdfAutoSave: true,
   pdfDefaultProfileId: "zotero-default",
   pdfProfiles: [...BUILT_IN_PROFILES],
@@ -39,6 +42,7 @@ export const DEFAULT_OFFICE_SETTINGS: OfficeSuiteSettings = {
  */
 export function normalizeSettings(loadedData: any): OfficeSuiteSettings {
   const settings: OfficeSuiteSettings = {
+    readOnly: DEFAULT_OFFICE_SETTINGS.readOnly,
     pdfAutoSave: DEFAULT_OFFICE_SETTINGS.pdfAutoSave,
     pdfDefaultProfileId: DEFAULT_OFFICE_SETTINGS.pdfDefaultProfileId,
     pdfProfiles: [],
@@ -52,6 +56,10 @@ export function normalizeSettings(loadedData: any): OfficeSuiteSettings {
   if (!loadedData || typeof loadedData !== "object") {
     settings.pdfProfiles = BUILT_IN_PROFILES.map((p) => cloneProfile(p, p.id, p.name));
     return settings;
+  }
+
+  if (typeof loadedData.readOnly === "boolean") {
+    settings.readOnly = loadedData.readOnly;
   }
 
   // PPTX Settings

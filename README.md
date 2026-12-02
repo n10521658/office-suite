@@ -55,6 +55,7 @@ No external applications, no converting your files to Markdown, and no loss of f
 - **Native PowerPoint (.pptx) Editor & Slideshow**: WYSIWYG slide editing, text box & vector shape creation, speaker notes drawer, slide lifecycle management, and fullscreen presentation mode with transitions.
 - **Native PDF (.pdf) Editor & Highlighter**: In-DOM PDF engine with Mozilla PDF.js precision text layer, Edge-style floating quick menu, multiplied vibrant highlights, smooth freehand ink drawing, text notes, and lossless `pdf-lib` saving.
 - **Adaptive Theme Support**: Seamlessly toggle between Obsidian Dark Paper mode and true White Paper mode for optimal reading and writing comfort.
+- **Read-Only Mode**: A setting that opens every file for viewing only, so nothing in it can be changed or saved.
 - **Instant Debounced Autosave**: Changes write straight to your vault files on disk without interrupting your writing flow.
 - **Deep Linking**: Link straight to cells, headings, paragraphs, slides and shapes from any note (see [Deep Links](#deep-links)).
 - **100% Local & Privacy-First**: Everything runs entirely on your local machine. No cloud telemetry, no remote servers, and no external dependencies.

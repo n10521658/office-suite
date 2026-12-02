@@ -68,6 +68,10 @@ export class FormulaBar {
     }
   }
 
+  setReadOnly(readOnly: boolean): void {
+    if (this.formulaInput) this.formulaInput.readOnly = readOnly;
+  }
+
   focusFormulaInput(): void {
     this.formulaInput?.focus();
   }

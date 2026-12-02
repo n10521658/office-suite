@@ -82,7 +82,7 @@ export class PdfToolbar {
     this.containerEl = parentEl.createDiv({ cls: "pdf-editor-toolbar" });
 
     // Group 1: Tools (Select, Highlight, Underline, Sticky Note, Text Box, Draw, Eraser, Shapes)
-    const groupTools = this.containerEl.createDiv({ cls: "pdf-toolbar-group" });
+    const groupTools = this.containerEl.createDiv({ cls: "pdf-toolbar-group office-edit-only" });
 
     this.addToolButton(groupTools, "hand", "mouse-pointer", "Select & Pan");
     this.addToolButton(groupTools, "highlight", "highlighter", "Highlight Text");
@@ -95,7 +95,7 @@ export class PdfToolbar {
     this.createSeparator();
 
     // Group 3: Zotero Color Palette, Semantic Tags, & Stroke Width
-    const groupStyle = this.containerEl.createDiv({ cls: "pdf-toolbar-group pdf-toolbar-style-group" });
+    const groupStyle = this.containerEl.createDiv({ cls: "pdf-toolbar-group pdf-toolbar-style-group office-edit-only" });
     this.colorPickerWrap = groupStyle.createDiv({ cls: "pdf-toolbar-color-palette" });
     this.renderColorSwatches();
 
@@ -205,7 +205,7 @@ export class PdfToolbar {
     this.createSeparator();
 
     // Group 6: Native PDF Editor Page Operations (Rotate, Duplicate, Insert, Delete)
-    const groupPageEdit = this.containerEl.createDiv({ cls: "pdf-toolbar-group" });
+    const groupPageEdit = this.containerEl.createDiv({ cls: "pdf-toolbar-group office-edit-only" });
     this.createIconButton(groupPageEdit, "rotate-cw", "Rotate Page 90° Clockwise", () => {
       this.delegate?.onRotatePage();
     });
@@ -243,8 +243,8 @@ export class PdfToolbar {
 
     // Group 8: Undo / Redo & Reader Theme & Save status
     const groupEnd = this.containerEl.createDiv({ cls: "pdf-toolbar-group pdf-toolbar-end-group" });
-    this.createIconButton(groupEnd, "undo-2", "Undo", () => this.delegate?.onUndo());
-    this.createIconButton(groupEnd, "redo-2", "Redo", () => this.delegate?.onRedo());
+    this.createIconButton(groupEnd, "undo-2", "Undo", () => this.delegate?.onUndo()).addClass("office-edit-only");
+    this.createIconButton(groupEnd, "redo-2", "Redo", () => this.delegate?.onRedo()).addClass("office-edit-only");
 
     // Reader Color Theme Selector (Light, Sepia, Dark)
     const themeSelect = groupEnd.createEl("select", {
@@ -262,7 +262,7 @@ export class PdfToolbar {
     // Save Status Indicator
     this.saveStatusEl = groupEnd.createSpan({ cls: "pdf-toolbar-save-status", text: "Saved" });
     const saveBtn = groupEnd.createEl("button", {
-      cls: "pdf-toolbar-btn pdf-toolbar-manual-save-btn",
+      cls: "pdf-toolbar-btn pdf-toolbar-manual-save-btn office-edit-only",
       attr: { title: "Save PDF changes now" },
     });
     setIcon(saveBtn, "save");
@@ -270,7 +270,7 @@ export class PdfToolbar {
     saveBtn.onclick = () => this.delegate?.onManualSave();
 
     this.autoSaveBtnEl = groupEnd.createEl("button", {
-      cls: "pdf-toolbar-btn pdf-toolbar-autosave-btn",
+      cls: "pdf-toolbar-btn pdf-toolbar-autosave-btn office-edit-only",
       attr: { title: "Toggle automatic PDF saving" },
     });
     this.autoSaveBtnEl.onclick = () => {
@@ -360,6 +360,12 @@ export class PdfToolbar {
       this.saveStatusEl.setText("Saved");
       this.saveStatusEl.className = "pdf-toolbar-save-status is-saved";
     }
+  }
+
+  showReadOnly(): void {
+    if (!this.saveStatusEl) return;
+    this.saveStatusEl.setText("Read-only");
+    this.saveStatusEl.className = "pdf-toolbar-save-status";
   }
 
   setAutoSaveEnabled(enabled: boolean): void {

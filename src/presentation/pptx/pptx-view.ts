@@ -54,6 +54,22 @@ export class PptxView
     this.plugin = plugin;
   }
 
+  private get readOnly(): boolean {
+    return this.plugin?.settings.readOnly ?? false;
+  }
+
+  applyReadOnly(): void {
+    this.contentEl.toggleClass("office-read-only", this.readOnly);
+    this.stage.readOnly = this.readOnly;
+    this.notes.setReadOnly(this.readOnly);
+    this.toolbar.setSaveStatus(this.readOnly ? "readonly" : this.dirty ? "unsaved" : "saved");
+  }
+
+  async flushSave(): Promise<void> {
+    if (this.saveTimer) window.clearTimeout(this.saveTimer);
+    if (this.dirty) await this.saveNow();
+  }
+
   getViewType(): string {
     return VIEW_TYPE_PPTX;
   }
@@ -161,7 +177,7 @@ export class PptxView
       this.toolbar.updateViewMode(this.viewMode);
       this.toolbar.updateSidebarState(this.isSidebarOpen);
       this.toolbar.updateNotesState(this.isNotesOpen);
-      this.toolbar.setSaveStatus("saved");
+      this.applyReadOnly();
 
       this.updateNotesPanel();
     } catch (err: any) {
@@ -231,7 +247,7 @@ export class PptxView
   }
 
   private async saveNow(): Promise<void> {
-    if (!this.dirty || !this.pptxDoc || !this.file) return;
+    if (this.readOnly || !this.dirty || !this.pptxDoc || !this.file) return;
     try {
       this.toolbar.setSaveStatus("saving");
       const bytes = await this.pptxDoc.save();
@@ -376,6 +392,7 @@ export class PptxView
   // -------------------------------------------------------------
 
   onAddSlide(): void {
+    if (this.readOnly) return;
     if (!this.pptxDoc) return;
     const targetIdx = this.activeSlideIndex + 1;
     const slide = this.pptxDoc.addSlide(targetIdx);
@@ -388,6 +405,7 @@ export class PptxView
   }
 
   onDuplicateSlide(slideIndex?: number): void {
+    if (this.readOnly) return;
     if (!this.pptxDoc) return;
     const targetIdx = slideIndex ?? this.activeSlideIndex;
     const dup = this.pptxDoc.duplicateSlide(targetIdx);
@@ -400,6 +418,7 @@ export class PptxView
   }
 
   onDeleteSlide(slideIndex?: number): void {
+    if (this.readOnly) return;
     if (!this.pptxDoc) return;
     const targetIdx = slideIndex ?? this.activeSlideIndex;
     if (this.pptxDoc.getSlideCount() <= 1) {
@@ -419,6 +438,7 @@ export class PptxView
   }
 
   onMoveSlideUp(slideIndex?: number): void {
+    if (this.readOnly) return;
     if (!this.pptxDoc) return;
     const targetIdx = slideIndex ?? this.activeSlideIndex;
     if (targetIdx > 0) {
@@ -430,6 +450,7 @@ export class PptxView
   }
 
   onMoveSlideDown(slideIndex?: number): void {
+    if (this.readOnly) return;
     if (!this.pptxDoc) return;
     const targetIdx = slideIndex ?? this.activeSlideIndex;
     if (targetIdx < this.pptxDoc.getSlideCount() - 1) {
@@ -441,6 +462,7 @@ export class PptxView
   }
 
   onAddTextBox(): void {
+    if (this.readOnly) return;
     if (!this.pptxDoc) return;
     const el = this.pptxDoc.addElement(this.activeSlideIndex, "textbox");
     if (el) {
@@ -453,6 +475,7 @@ export class PptxView
   }
 
   onAddShape(type: "roundRect" | "rect" | "ellipse"): void {
+    if (this.readOnly) return;
     if (!this.pptxDoc) return;
     const el = this.pptxDoc.addElement(this.activeSlideIndex, type);
     if (el) {
@@ -465,6 +488,7 @@ export class PptxView
   }
 
   onDeleteElement(slideIndex?: number, elementId?: string): void {
+    if (this.readOnly) return;
     if (!this.pptxDoc) return;
     const sIdx = slideIndex ?? this.activeSlideIndex;
     const elId = elementId ?? this.stage.getSelectedElementId();
@@ -487,6 +511,7 @@ export class PptxView
     elementId: string,
     newText: string
   ): void {
+    if (this.readOnly) return;
     if (!this.pptxDoc) return;
     this.pptxDoc.updateElementText(slideIndex, elementId, newText);
     this.refreshSidebarThumbnails();
@@ -494,6 +519,7 @@ export class PptxView
   }
 
   onNotesChange(slideIndex: number, newNotes: string): void {
+    if (this.readOnly) return;
     if (!this.pptxDoc) return;
     this.pptxDoc.updateSpeakerNotes(slideIndex, newNotes);
     this.requestSave();
