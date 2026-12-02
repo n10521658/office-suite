@@ -4392,6 +4392,7 @@
 /* --- Top Toolbar --- */
 .office-pptx-toolbar {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   padding: 6px 12px;
@@ -4404,6 +4405,7 @@
 
 .office-pptx-toolbar-group {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 6px;
 }

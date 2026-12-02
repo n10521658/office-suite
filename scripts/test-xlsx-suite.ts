@@ -246,7 +246,24 @@ export async function runXlsxTestSuite() {
   };
 
   // --- 4. Test Saving and XML Inspection ---
+  // xmldom hides a missing namespace when serializing (browsers write xmlns=""), so inspect the DOM.
+  const originalSerialize = XMLSerializer.prototype.serializeToString;
+  const unqualified = new Set<string>();
+  XMLSerializer.prototype.serializeToString = function (node: Node) {
+    const root = (node as Document).documentElement;
+    if (root?.localName === "worksheet") {
+      for (const el of Array.from(root.getElementsByTagName("*"))) {
+        if (el.namespaceURI !== root.namespaceURI) unqualified.add(el.tagName);
+      }
+    }
+    return originalSerialize.call(this, node);
+  };
   const savedBytes = await doc.save(data);
+  XMLSerializer.prototype.serializeToString = originalSerialize;
+  if (unqualified.size > 0) {
+    throw new Error(`Saved worksheet elements lost their namespace: ${[...unqualified].join(", ")}`);
+  }
+  console.log("✓ Verified saved worksheet elements keep the SpreadsheetML namespace");
   const reloadedZip = await JSZip.loadAsync(savedBytes);
 
   const reloadedStylesXml = await reloadedZip.file("xl/styles.xml")?.async("text");
@@ -298,6 +315,31 @@ export async function runXlsxTestSuite() {
     throw new Error(`Newly created cell B3 should have a new style index >= 5, got ${b3StyleIndex}`);
   }
   console.log(`✓ Verified cell B3 assigned new style index ${b3StyleIndex} with green fill`);
+
+  const savedStylesXml = await (await JSZip.loadAsync(savedBytes)).file("xl/styles.xml")!.async("string");
+  if (!/<cellStyleXfs count="1">\s*<xf /.test(savedStylesXml)) {
+    throw new Error("cellStyleXfs entries were dropped on save; Excel refuses to open such a file");
+  }
+  console.log("✓ Verified cellStyleXfs entries survive a save");
+
+  // --- 4b. Workbooks without shared strings/styles must have the added parts declared ---
+  const bareZip = await JSZip.loadAsync(initialBytes);
+  bareZip.remove("xl/sharedStrings.xml");
+  bareZip.remove("xl/styles.xml");
+  const fullTypes = await bareZip.file("[Content_Types].xml")!.async("string");
+  bareZip.file(
+    "[Content_Types].xml",
+    fullTypes.replace(/<Override PartName="\/xl\/(sharedStrings|styles)\.xml"[^>]*\/>/g, "")
+  );
+  const bareDoc = await XlsxDocument.load(await bareZip.generateAsync({ type: "arraybuffer" }));
+  const bareSaved = await JSZip.loadAsync(await bareDoc.save(bareDoc.getWorkbookData()));
+  const bareTypes = await bareSaved.file("[Content_Types].xml")!.async("string");
+  for (const part of ["/xl/sharedStrings.xml", "/xl/styles.xml"]) {
+    if (bareTypes.split(`PartName="${part}"`).length !== 2) {
+      throw new Error(`${part} must be declared exactly once in [Content_Types].xml`);
+    }
+  }
+  console.log("✓ Verified added sharedStrings/styles parts are declared in [Content_Types].xml");
 
   // --- 5. Full Binary Reload Test ---
   const roundtripDoc = await XlsxDocument.load(savedBytes);

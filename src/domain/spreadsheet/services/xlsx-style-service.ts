@@ -298,7 +298,30 @@ export class XlsxStyleService {
       this.borders.push(border);
     }
 
-    // 5. cellXfs
+    // 5a. cellStyleXfs: kept verbatim. cellXfs and cellStyles point into this list by
+    // xfId, and Excel refuses to open a workbook where it is empty.
+    const cellStyleXfsEl = doc.getElementsByTagName("cellStyleXfs")[0];
+    const styleXfNodes = cellStyleXfsEl ? Array.from(cellStyleXfsEl.getElementsByTagName("xf")) : [];
+    for (const xfEl of styleXfNodes as Element[]) {
+      this.cellStyleXfs.push({
+        numFmtId: parseInt(xfEl.getAttribute("numFmtId") || "0", 10),
+        fontId: parseInt(xfEl.getAttribute("fontId") || "0", 10),
+        fillId: parseInt(xfEl.getAttribute("fillId") || "0", 10),
+        borderId: parseInt(xfEl.getAttribute("borderId") || "0", 10),
+        xmlSnippet: new XMLSerializer().serializeToString(xfEl),
+      });
+    }
+    if (this.cellStyleXfs.length === 0) {
+      this.cellStyleXfs.push({
+        numFmtId: 0,
+        fontId: 0,
+        fillId: 0,
+        borderId: 0,
+        xmlSnippet: '<xf numFmtId="0" fontId="0" fillId="0" borderId="0"/>',
+      });
+    }
+
+    // 5b. cellXfs
     const cellXfsEl = doc.getElementsByTagName("cellXfs")[0];
     if (cellXfsEl) {
       const xfNodes = cellXfsEl.getElementsByTagName("xf");

@@ -156,9 +156,17 @@ export class XlsxService {
 
       let finalWsXml: string;
       if (origDoc) {
+        // Parse fragments in the worksheet's namespace; otherwise they are saved with
+        // xmlns="", which takes the cells out of the SpreadsheetML namespace.
+        const ns = origDoc.documentElement.namespaceURI;
+        const parseFragment = (xml: string): Element =>
+          parser.parseFromString(
+            ns ? xml.replace(/^<\w+/, (tag) => `${tag} xmlns="${ns}"`) : xml,
+            "application/xml"
+          ).documentElement;
+
         // Update sheetData in existing DOM
-        const parsedDataDoc = parser.parseFromString(sheetDataXml, "application/xml");
-        const newSheetData = parsedDataDoc.documentElement;
+        const newSheetData = parseFragment(sheetDataXml);
         const oldSheetData = origDoc.getElementsByTagName("sheetData")[0];
         if (oldSheetData && oldSheetData.parentNode) {
           const imported = origDoc.importNode(newSheetData, true);
@@ -167,7 +175,7 @@ export class XlsxService {
 
         // Update cols
         if (colsXml) {
-          const parsedCols = parser.parseFromString(colsXml, "application/xml").documentElement;
+          const parsedCols = parseFragment(colsXml);
           const oldCols = origDoc.getElementsByTagName("cols")[0];
           if (oldCols && oldCols.parentNode) {
             oldCols.parentNode.replaceChild(origDoc.importNode(parsedCols, true), oldCols);
@@ -181,7 +189,7 @@ export class XlsxService {
 
         // Update mergeCells
         if (mergesXml) {
-          const parsedMerges = parser.parseFromString(mergesXml, "application/xml").documentElement;
+          const parsedMerges = parseFragment(mergesXml);
           const oldMerges = origDoc.getElementsByTagName("mergeCells")[0];
           if (oldMerges && oldMerges.parentNode) {
             oldMerges.parentNode.replaceChild(origDoc.importNode(parsedMerges, true), oldMerges);

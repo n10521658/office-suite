@@ -23,7 +23,7 @@
 **Office Suite** is a powerful, all-in-one productivity plugin for [Obsidian](https://obsidian.md) that brings a full office editing workflow into your knowledge vault. View, create, and edit Word documents, Excel spreadsheets, PowerPoint presentations, and PDF files **natively inside your Obsidian interface**.
 
 > [!NOTE]
-> **Desktop Only**: Office Suite requires Obsidian Desktop (Windows, macOS, Linux) to operate native document parsers and binary manipulation engines.
+> **Platforms**: Office Suite is designed for desktop-sized screens: Obsidian Desktop (Windows, macOS, Linux) and browser-hosted Obsidian. It can be enabled on mobile, but the interface is not optimized for phones or touch.
 
 No external applications, no converting your files to Markdown, and no loss of formatting. Edit documents, spreadsheets, presentations, and PDFs side-by-side with your notes, with full autosave round-tripped directly back to the original binary files.
 
@@ -272,7 +272,7 @@ npm test
 # Start development build with watch mode
 npm run dev
 
-# Build production bundle
+# Build production bundle (installable files are also copied to dist/)
 npm run build
 ```
 

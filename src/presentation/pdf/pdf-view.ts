@@ -187,7 +187,7 @@ export class PdfView
       this.pdfjsLib = pdfjsLib;
       this.pdfjsDoc = await pdfjsLib.getDocument({
         data: new Uint8Array(bytes.slice(0)),
-        cMapUrl: "https://unpkg.com/pdfjs-dist@3.11.174/cmaps/",
+        cMapUrl: this.getCMapUrl(),
         cMapPacked: true,
       }).promise;
     } catch (err) {
@@ -1549,6 +1549,11 @@ export class PdfView
     throw new Error("PDF.js engine is not available in this Obsidian environment.");
   }
 
+  /** Character maps bundled with Obsidian's own PDF.js; absolute so the worker can resolve it. */
+  private getCMapUrl(): string {
+    return new URL("/lib/pdfjs/cmaps/", window.location.href).href;
+  }
+
   private async reloadDocumentRendering(): Promise<void> {
     if (!this.pdfDoc) return;
     const bytes = await this.pdfDoc.getBytes();
@@ -1558,6 +1563,8 @@ export class PdfView
     }
     this.pdfjsDoc = await pdfjsLib.getDocument({
       data: new Uint8Array(bytes.slice(0)),
+      cMapUrl: this.getCMapUrl(),
+      cMapPacked: true,
     }).promise;
 
     this.toolbar.setPageData(this.currentPage, this.pdfDoc.getPageCount());
@@ -1642,7 +1649,7 @@ export class PdfView
       }
       this.pdfjsDoc = await pdfjsLib.getDocument({
         data: new Uint8Array(bytes.slice(0)),
-        cMapUrl: "https://unpkg.com/pdfjs-dist@3.11.174/cmaps/",
+        cMapUrl: this.getCMapUrl(),
         cMapPacked: true,
       }).promise;
 

@@ -415,13 +415,24 @@ export class XlsxDocument {
     }
 
     // 7. Content-type overrides for parts this save created (e.g. a sheet the
-    //    user added to an .xlsm) so the package stays valid.
+    //    user added to an .xlsm) so the package stays valid. Shared strings and
+    //    styles are always written, but the original may have had neither.
     const contentTypesFile = zip.file("[Content_Types].xml");
     if (contentTypesFile) {
       const current = await contentTypesFile.async("text");
       const merged = mergeContentTypeOverrides(
         current,
-        bundle.newParts.map((part) => ({ path: part.path, contentType: part.contentType }))
+        [
+          ...bundle.newParts,
+          {
+            path: "xl/sharedStrings.xml",
+            contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.sharedStrings+xml",
+          },
+          {
+            path: "xl/styles.xml",
+            contentType: "application/vnd.openxmlformats-officedocument.spreadsheetml.styles+xml",
+          },
+        ]
       );
       if (merged && merged !== current) zip.file("[Content_Types].xml", merged);
     }

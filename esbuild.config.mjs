@@ -1,25 +1,30 @@
 import esbuild from "esbuild";
 import process from "process";
-import path from "path";
-import { fileURLToPath } from "url";
+import fs from "node:fs";
+import { sharedOptions } from "./esbuild.shared.mjs";
 
-const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const prod = process.argv[2] === "production";
 
+// Mirror the installable files into dist/ after every build, including watch rebuilds.
+const copyToDistPlugin = {
+  name: "copy-to-dist",
+  setup(build) {
+    build.onEnd((result) => {
+      if (result.errors.length > 0) return;
+      fs.mkdirSync("dist", { recursive: true });
+      for (const file of ["main.js", "manifest.json", "styles.css"]) {
+        fs.copyFileSync(file, `dist/${file}`);
+      }
+    });
+  },
+};
+
 const context = await esbuild.context({
+  ...sharedOptions,
   banner: {
     js: "/* Office Suite for Obsidian - github.com/vishalrashmika/office-suite */",
   },
   entryPoints: ["src/main.ts"],
-  bundle: true,
-  alias: {
-    immediate: path.resolve(__dirname, "src/core/shims/immediate.js"),
-    setimmediate: path.resolve(__dirname, "src/core/shims/setimmediate.js"),
-    lie: path.resolve(__dirname, "src/core/shims/lie.js"),
-    jszip: path.resolve(__dirname, "node_modules/jszip/lib/index.js"),
-    "readable-stream": path.resolve(__dirname, "node_modules/jszip/lib/readable-stream-browser.js"),
-    stream: path.resolve(__dirname, "src/core/shims/stream.js"),
-  },
   external: [
     "obsidian",
     "electron",
@@ -35,13 +40,12 @@ const context = await esbuild.context({
     "@lezer/highlight",
     "@lezer/lr",
   ],
-  format: "cjs",
-  target: "es2020",
   logLevel: "info",
   sourcemap: prod ? false : "inline",
   treeShaking: true,
   outfile: "main.js",
   minify: prod,
+  plugins: [copyToDistPlugin],
 });
 
 if (prod) {
