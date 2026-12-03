@@ -19,10 +19,11 @@ export default class OfficeSuitePlugin extends Plugin {
     this.registerView(VIEW_TYPE_DOCX, (leaf: WorkspaceLeaf) => new DocxView(leaf, this));
     this.registerExtensions(["docx"], VIEW_TYPE_DOCX);
 
-    // 2. Spreadsheet View (XLSX, XLSM, CSV, TSV)
+    // 2. Spreadsheet View (XLSX, XLSM, XLS, CSV, TSV)
     this.registerView(VIEW_TYPE_SHEET, (leaf: WorkspaceLeaf) => new SpreadsheetView(leaf, this));
     this.registerExtensions(["xlsx"], VIEW_TYPE_SHEET);
     this.registerExtensions(["xlsm"], VIEW_TYPE_SHEET);
+    this.registerExtensions(["xls"], VIEW_TYPE_SHEET);
     this.registerExtensions(["csv", "tsv"], VIEW_TYPE_SHEET);
 
     // 3. PDF Editor & Annotation View

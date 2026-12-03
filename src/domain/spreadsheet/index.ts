@@ -10,3 +10,4 @@ export * from "./services/xlsx-style-service";
 export * from "./services/vba-project";
 export * from "./services/sheet-link";
 export * from "./services/vba-link";
+export * from "./services/xls-reader";

@@ -43,7 +43,8 @@ export class CsvService {
           continue;
         }
       } else {
-        if (char === '"') {
+        // A quote inside a field, such as 6" pipe, is ordinary text.
+        if (char === '"' && currentCell === "") {
           inQuotes = true;
           i++;
           continue;

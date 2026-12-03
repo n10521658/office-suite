@@ -7,9 +7,12 @@ import {
   CellStyle,
   CellData,
   VbaModule,
+  VbaProject,
   cellKey,
   evaluateSheetFormulas,
   parseCSV,
+  parseXls,
+  isZipPackage,
   serializeCSV,
   parseSheetLink,
   clipRanges,
@@ -45,6 +48,9 @@ export class SpreadsheetView
   workbook: WorkbookData | null = null;
   xlsxDoc: XlsxDocument | null = null;
   isCsv = false;
+  /** Legacy .xls files can be read but not written, so they are always read-only. */
+  isXls = false;
+  private vbaProject: VbaProject | null = null;
   dirty = false;
   paperTheme: "light" | "dark" = "light";
   macroEnabled = false;
@@ -68,14 +74,14 @@ export class SpreadsheetView
   }
 
   private get readOnly(): boolean {
-    return this.plugin?.settings.readOnly ?? false;
+    return this.isXls || (this.plugin?.settings.readOnly ?? false);
   }
 
   applyReadOnly(): void {
     this.contentEl.toggleClass("office-read-only", this.readOnly);
     this.grid.readOnly = this.readOnly;
     this.formulaBar.setReadOnly(this.readOnly);
-    if (this.readOnly) this.toolbar.saveIndicatorEl?.setText("Read-only");
+    if (this.readOnly) this.toolbar.saveIndicatorEl?.setText(this.isXls ? "Read-only (.xls)" : "Read-only");
     else this.toolbar.updateSaveStatus(this.dirty);
   }
 
@@ -95,6 +101,7 @@ export class SpreadsheetView
     return (
       extension === "xlsx" ||
       extension === "xlsm" ||
+      extension === "xls" ||
       extension === "csv" ||
       extension === "tsv"
     );
@@ -107,6 +114,7 @@ export class SpreadsheetView
     const status = this.contentEl.createDiv({ cls: "docx-editor-status", text: "Loading spreadsheet..." });
 
     this.isCsv = file.extension === "csv" || file.extension === "tsv";
+    this.isXls = file.extension === "xls";
 
     try {
       if (this.isCsv) {
@@ -114,8 +122,17 @@ export class SpreadsheetView
         this.workbook = parseCSV(text, file.extension === "tsv" ? "\t" : undefined);
       } else {
         const bytes = await this.app.vault.readBinary(file);
-        this.xlsxDoc = await XlsxDocument.load(bytes);
-        this.workbook = this.xlsxDoc.getWorkbookData();
+        if (this.isXls && !isZipPackage(new Uint8Array(bytes))) {
+          const xls = parseXls(new Uint8Array(bytes));
+          this.workbook = xls.workbook;
+          this.vbaProject = xls.vbaProject;
+          this.macroEnabled = xls.vbaProject !== null;
+        } else {
+          this.xlsxDoc = await XlsxDocument.load(bytes);
+          this.workbook = this.xlsxDoc.getWorkbookData();
+          this.vbaProject = this.xlsxDoc.getVbaProject();
+          this.macroEnabled = this.xlsxDoc.isMacroEnabled();
+        }
       }
     } catch (err) {
       status.setText(`Could not open this spreadsheet: ${(err as Error).message}`);
@@ -123,8 +140,7 @@ export class SpreadsheetView
       return;
     }
 
-    this.macroEnabled = this.isCsv ? false : this.xlsxDoc?.isMacroEnabled() ?? false;
-    this.macroCount = this.isCsv ? 0 : this.xlsxDoc?.getVbaProject()?.modules.length ?? 0;
+    this.macroCount = this.vbaProject?.modules.length ?? 0;
 
     status.remove();
     this.buildUI();
@@ -148,6 +164,7 @@ export class SpreadsheetView
     this.macroCount = 0;
     this.workbook = null;
     this.xlsxDoc = null;
+    this.vbaProject = null;
   }
 
   get currentSheet(): SheetData {
@@ -208,7 +225,7 @@ export class SpreadsheetView
 
   /** Show "Module.bas#5:10,12:14" in the Macros panel. Returns false if it is not such a link. */
   private openVbaSubpath(subpath: string): boolean {
-    const target = parseVbaLink(subpath, this.xlsxDoc?.getVbaProject()?.modules ?? []);
+    const target = parseVbaLink(subpath, this.vbaProject?.modules ?? []);
     if (!target) return false;
     this.onToggleVbaPanel(true);
     if (!this.vbaPanel.showLines(target.moduleIndex, target.lines)) {
@@ -257,7 +274,7 @@ export class SpreadsheetView
     // 5. Macros panel (read-only; hidden until toggled)
     this.vbaPanel.destroy();
     this.vbaPanel.mount(gridWrapEl, this);
-    this.vbaPanel.setProject(this.xlsxDoc?.getVbaProject() ?? null, this.macroEnabled);
+    this.vbaPanel.setProject(this.vbaProject, this.macroEnabled);
     this.vbaPanel.toggle(false);
     this.toolbar.updateVbaChip(false);
   }
@@ -644,7 +661,7 @@ export class SpreadsheetView
 
   /** True when the open workbook has a readable VBA project. */
   hasMacros(): boolean {
-    const project = this.xlsxDoc?.getVbaProject();
+    const project = this.vbaProject;
     return !!project && project.modules.length > 0;
   }
 
