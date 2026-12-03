@@ -680,6 +680,7 @@
 .sheet-grid-container {
   flex: 1;
   overflow: auto;
+  overflow-anchor: none;
   position: relative;
   background: var(--background-primary);
   outline: none;

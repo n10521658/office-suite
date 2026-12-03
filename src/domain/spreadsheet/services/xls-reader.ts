@@ -156,7 +156,7 @@ export function parseXls(bytes: Uint8Array): XlsFile {
       throw new Error("This is not an Excel 97-2003 workbook. It may be another format named .xls.");
     }
     // The first line is often a title without delimiters, so it cannot show which one is used.
-    return { workbook: parseCSV(text, text.includes("\t") ? "\t" : undefined), vbaProject: null };
+    return { workbook: parseCSV(text, text.includes("\t") ? "\t" : undefined, true), vbaProject: null };
   }
   const cfb = openCfb(bytes);
   if (!cfb.hasStream("Workbook")) {

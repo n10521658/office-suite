@@ -2,7 +2,8 @@ import { WorkbookData, SheetData } from "../models/workbook";
 import { cellKey } from "../models/coordinates";
 
 export class CsvService {
-  parse(text: string, delimiter?: string): WorkbookData {
+  /** `literalInnerQuotes` keeps a quote inside a field, such as 6" pipe, as ordinary text. */
+  parse(text: string, delimiter?: string, literalInnerQuotes = false): WorkbookData {
     // Detect delimiter if not provided
     if (!delimiter) {
       const firstLine = text.split(/\r?\n/)[0] || "";
@@ -43,8 +44,7 @@ export class CsvService {
           continue;
         }
       } else {
-        // A quote inside a field, such as 6" pipe, is ordinary text.
-        if (char === '"' && currentCell === "") {
+        if (char === '"' && !(literalInnerQuotes && currentCell !== "")) {
           inQuotes = true;
           i++;
           continue;
@@ -161,8 +161,8 @@ export class CsvService {
 
 export const defaultCsvService = new CsvService();
 
-export function parseCSV(text: string, delimiter?: string): WorkbookData {
-  return defaultCsvService.parse(text, delimiter);
+export function parseCSV(text: string, delimiter?: string, literalInnerQuotes = false): WorkbookData {
+  return defaultCsvService.parse(text, delimiter, literalInnerQuotes);
 }
 
 export function serializeCSV(workbook: WorkbookData, delimiter = ","): string {

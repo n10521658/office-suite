@@ -23,8 +23,17 @@ export interface SpreadsheetGridDelegate {
   onToggleStyle(prop: "bold" | "italic" | "underline"): void;
 }
 
+/** Longer sheets keep only this many rows in the page, because every cell costs layout time. */
+const MAX_RENDERED_ROWS = 1000;
+/** Rows kept above the visible ones when the rendered rows move. */
+const ROWS_ABOVE = 400;
+const EDGE_PX = 1000;
+
 export class SpreadsheetGrid {
   private container: HTMLElement | null = null;
+  private sheetId: string | null = null;
+  private firstRenderedRow = 0;
+  private renderRowsFrom: (firstRow: number) => void = () => {};
   public tableEl: HTMLTableElement | null = null;
 
   public activeCell: CellCoord = { row: 0, col: 0 };
@@ -36,7 +45,10 @@ export class SpreadsheetGrid {
   public readOnly = false;
 
   render(container: HTMLElement, sheet: SheetData, delegate: SpreadsheetGridDelegate): void {
+    // Keep the same rows when the current sheet is drawn again, for example after an edit.
+    const sameSheet = this.container === container && this.sheetId === sheet.id;
     this.container = container;
+    this.sheetId = sheet.id;
     container.empty();
 
     evaluateSheetFormulas(sheet);
@@ -68,55 +80,121 @@ export class SpreadsheetGrid {
 
     // Body Rows
     const tbody = table.createEl("tbody");
-    for (let r = 0; r < sheet.rowCount; r++) {
-      const tr = tbody.createEl("tr");
-      const rowHeight = sheet.rowHeights[r] || 24;
-      tr.style.height = `${rowHeight}px`;
-
-      // Row Number Header (1, 2, 3...)
-      const rowTh = tr.createEl("th", { cls: "sheet-row-header" });
-      rowTh.setText(String(r + 1));
-      const rowResizer = rowTh.createDiv({ cls: "sheet-row-resizer" });
-      this.bindRowResizer(rowResizer, r, sheet, delegate);
-
-      for (let c = 0; c < sheet.colCount; c++) {
-        const td = tr.createEl("td", { cls: "sheet-cell" });
-        td.dataset.row = String(r);
-        td.dataset.col = String(c);
-
-        const width = sheet.colWidths[c] || 85;
-        td.style.width = `${width}px`;
-
-        this.applyCellStylesToDOM(td, sheet.cells[cellKey(r, c)]);
-        this.renderCellContent(td, sheet.cells[cellKey(r, c)]);
-
-        // Events
-        td.onmousedown = (e) => {
-          if (e.button !== 0) return;
-          this.isSelecting = true;
-          this.selectCell(r, c, sheet, e.shiftKey);
-          delegate.onSelectionChange(this.activeCell, this.selectionRange);
-        };
-
-        td.onmouseenter = () => {
-          if (this.isSelecting) {
-            this.expandSelectionTo(r, c);
-            delegate.onSelectionChange(this.activeCell, this.selectionRange);
-          }
-        };
-
-        td.ondblclick = () => {
-          this.startInCellEdit(r, c, td, sheet, delegate);
-        };
-      }
+    this.renderRowsFrom = (firstRow) => {
+      const start = Math.max(0, Math.min(firstRow, sheet.rowCount - MAX_RENDERED_ROWS));
+      const end = Math.min(sheet.rowCount, start + MAX_RENDERED_ROWS);
+      this.firstRenderedRow = start;
+      tbody.empty();
+      this.addSpacer(tbody, sheet, 0, start);
+      for (let r = start; r < end; r++) this.renderRow(tbody, r, sheet, delegate);
+      this.addSpacer(tbody, sheet, end, sheet.rowCount);
+      this.updateSelectionHighlights();
+    };
+    this.renderRowsFrom(sameSheet ? this.firstRenderedRow : 0);
+    container.onscroll = null;
+    if (sheet.rowCount > MAX_RENDERED_ROWS) {
+      container.onscroll = () => this.followScroll(sheet);
+      // The container may still be scrolled from the sheet shown before.
+      this.followScroll(sheet);
     }
 
     window.onmouseup = () => {
       this.isSelecting = false;
     };
 
-    this.updateSelectionHighlights();
     this.bindKeyboardEvents(container, sheet, delegate);
+  }
+
+  private renderRow(
+    tbody: HTMLElement,
+    r: number,
+    sheet: SheetData,
+    delegate: SpreadsheetGridDelegate
+  ): void {
+    const tr = tbody.createEl("tr");
+    const rowHeight = sheet.rowHeights[r] || 24;
+    tr.style.height = `${rowHeight}px`;
+
+    // Row Number Header (1, 2, 3...)
+    const rowTh = tr.createEl("th", { cls: "sheet-row-header" });
+    rowTh.setText(String(r + 1));
+    const rowResizer = rowTh.createDiv({ cls: "sheet-row-resizer" });
+    this.bindRowResizer(rowResizer, r, sheet, delegate);
+
+    for (let c = 0; c < sheet.colCount; c++) {
+      const td = tr.createEl("td", { cls: "sheet-cell" });
+      td.dataset.row = String(r);
+      td.dataset.col = String(c);
+
+      const width = sheet.colWidths[c] || 85;
+      td.style.width = `${width}px`;
+
+      this.applyCellStylesToDOM(td, sheet.cells[cellKey(r, c)]);
+      this.renderCellContent(td, sheet.cells[cellKey(r, c)]);
+
+      // Events
+      td.onmousedown = (e) => {
+        if (e.button !== 0) return;
+        this.isSelecting = true;
+        this.selectCell(r, c, sheet, e.shiftKey);
+        delegate.onSelectionChange(this.activeCell, this.selectionRange);
+      };
+
+      td.onmouseenter = () => {
+        if (this.isSelecting) {
+          this.expandSelectionTo(r, c);
+          delegate.onSelectionChange(this.activeCell, this.selectionRange);
+        }
+      };
+
+      td.ondblclick = () => {
+        this.startInCellEdit(r, c, td, sheet, delegate);
+      };
+    }
+  }
+
+  /** Takes the place of the rows from `from` up to `to`, so the scrollbar matches the whole sheet. */
+  private addSpacer(tbody: HTMLElement, sheet: SheetData, from: number, to: number): void {
+    if (to <= from) return;
+    let height = 0;
+    for (let r = from; r < to; r++) height += sheet.rowHeights[r] || 24;
+    tbody.createEl("tr").style.height = `${height}px`;
+  }
+
+  /** Draw other rows when scrolling nears the end of the rendered ones. */
+  private followScroll(sheet: SheetData): void {
+    if (this.isEditing || !this.container || !this.tableEl) return;
+    const container = this.container;
+    const headers = Array.from(this.tableEl.querySelectorAll<HTMLElement>("tbody .sheet-row-header"));
+    if (!headers.length) return;
+    const box = container.getBoundingClientRect();
+    if (!box.height) return; // hidden, so there are no positions to compare
+    const top = headers[0].getBoundingClientRect().top;
+    const bottom = headers[headers.length - 1].getBoundingClientRect().bottom;
+    const lastRow = this.firstRenderedRow + headers.length;
+    const nearTop = this.firstRenderedRow > 0 && top > box.top - EDGE_PX;
+    const nearBottom = lastRow < sheet.rowCount && bottom < box.bottom + EDGE_PX;
+    if (!nearTop && !nearBottom) return;
+
+    const rowTop = (row: number): number | undefined =>
+      this.tableEl
+        ?.querySelector(`td[data-row="${row}"]`)
+        ?.getBoundingClientRect().top;
+
+    // The first visible row, from the page when it is there and otherwise from the saved heights.
+    let row = this.firstRenderedRow + headers.findIndex((h) => h.getBoundingClientRect().bottom > box.top);
+    if (top > box.bottom || bottom < box.top) {
+      let offset = container.scrollTop;
+      for (row = 0; row < sheet.rowCount - 1 && offset > 0; row++) offset -= sheet.rowHeights[row] || 24;
+    }
+
+    const before = rowTop(row);
+    const first = Math.max(0, Math.min(row - ROWS_ABOVE, sheet.rowCount - MAX_RENDERED_ROWS));
+    if (first === this.firstRenderedRow) return;
+    this.renderRowsFrom(first);
+    const after = rowTop(row);
+    // Rows can be taller than their saved height, so hold the visible row still.
+    if (before !== undefined && after !== undefined) container.scrollTop += after - before;
   }
 
   renderCellContent(td: HTMLTableCellElement, cell?: CellData): void {
@@ -199,7 +277,12 @@ export class SpreadsheetGrid {
     this.activeCell = { row: first.startRow, col: first.startCol };
     this.selectionRange = { ...first };
     this.extraRanges = rest;
-    this.updateSelectionHighlights();
+    const last = this.firstRenderedRow + MAX_RENDERED_ROWS;
+    if (first.startRow < this.firstRenderedRow || first.startRow >= last) {
+      this.renderRowsFrom(first.startRow - ROWS_ABOVE);
+    } else {
+      this.updateSelectionHighlights();
+    }
     scrollToCenter(
       this.container,
       this.tableEl?.querySelector(`td[data-row="${first.startRow}"][data-col="${first.startCol}"]`)

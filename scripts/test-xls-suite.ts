@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { parseSheetLink, parseVbaLink, parseXls } from "../src/domain/spreadsheet";
+import { parseCSV, parseSheetLink, parseVbaLink, parseXls } from "../src/domain/spreadsheet";
 import { formatExcelNumber } from "../src/domain/spreadsheet/services/excel-number-format";
 
 const u16 = (v: number) => [v & 0xff, (v >> 8) & 0xff];
@@ -218,6 +218,8 @@ export function runXlsTestSuite(): void {
     assert.equal(cells["2,1"].value, '6" long');
     assert.equal(cells["3,1"].value, 7);
   }
+  // Editable .csv files keep their existing quote handling.
+  assert.equal(parseCSV('a, "b,c"').sheets[0].cells["0,1"].value, " b,c");
   console.log("✓ text exports named .xls open as delimited text");
 
   const styledBlanks = [...bof(5), ...rec(0x85, ...u32(0), 0, 0, 1, 0, 0x41), ...rec(0x0a)];
